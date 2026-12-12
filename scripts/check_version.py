@@ -32,7 +32,10 @@ def read_python_version() -> str:
 
 
 def main() -> None:
+    lock = json.loads((PROJECT_ROOT / "package-lock.json").read_text(encoding="utf-8"))
     versions = {
+        "package-lock.json": lock["version"],
+        "package-lock.json (root package)": lock["packages"][""]["version"],
         "backend/desktop_notes/__init__.py": read_python_version(),
         "pyproject.toml": tomllib.loads(
             (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")

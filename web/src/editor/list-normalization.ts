@@ -2,6 +2,7 @@ import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { EditorState, Plugin, type Transaction } from "prosemirror-state";
 import { canJoin } from "prosemirror-transform";
 
+import { changesBlocks } from "./block-changes";
 import { noteSchema } from "./schema";
 
 function isList(node: ProseMirrorNode): boolean {
@@ -59,7 +60,8 @@ export function normalizeListDocument(doc: ProseMirrorNode): ProseMirrorNode {
 export function listNormalizationPlugin(): Plugin {
   return new Plugin({
     appendTransaction: (transactions, _oldState, newState) => {
-      if (!transactions.some((transaction) => transaction.docChanged)) return null;
+      // Text and mark edits cannot join lists. Do not renumber unrelated imported lists.
+      if (!transactions.some(changesBlocks)) return null;
       return normalizeListTransaction(newState);
     },
   });

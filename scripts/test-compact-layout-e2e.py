@@ -1,7 +1,7 @@
 """Check compact layouts in real WebView2 after running npm run build.
 
 Run from an interactive Windows desktop with --language zh-CN or --language en.
-All note data and configuration are isolated under .desktop-notes-dev.
+All note data and configuration are isolated under tmp/native-e2e.
 """
 
 from __future__ import annotations
@@ -12,12 +12,13 @@ import logging
 import os
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import webview
 
 from desktop_notes.bridge import DesktopBridge, javascript_api
-from desktop_notes.config import ConfigStore
+from native_fixture import prepare_profile
 from desktop_notes.errors import UserVisibleError
 from desktop_notes.platform_windows import (
     _run_on_native_ui_thread,
@@ -44,23 +45,20 @@ def main() -> None:
     index = root / "dist" / "web" / "index.html"
     if not index.is_file():
         raise SystemExit("Run npm run build before the native layout check.")
-    profile = root / ".desktop-notes-dev" / f"compact-layout-{os.getpid()}-{time.time_ns()}"
-    notes = profile / "notes"
-    notes.mkdir(parents=True)
+    store = prepare_profile(language)
+    notes = store.default_save_dir
     name = "Compact layout with a very long title for minimum width.md"
     (notes / name).write_text("# Layout test\n\n- [ ] Save and layout check\n", encoding="utf-8")
     for number in range(6):
         filename = f"Long title {number} with repeated words and narrow window content.md"
         (notes / filename).write_text("Long preview " * 24, encoding="utf-8")
-    os.environ["LOCALAPPDATA"] = str(profile)
+    # The long path error below is intentional. Keep the JSON report readable.
     logging.getLogger("pywebview").setLevel(logging.CRITICAL)
-    store = ConfigStore(profile / "config.json", notes)
-    store.update(language=language, auto_update=False)
     bridge = LayoutBridge(store, window_role="note", initial_note=name)
     window = webview.create_window(
         "Compact layout test", str(index), js_api=javascript_api(bridge),
         width=300, height=380, min_size=(300, 380), frameless=True,
-        easy_drag=False, background_color="#fffdf5",
+        easy_drag=False, background_color="#fffdf5", hidden=True,
     )
     bridge.attach_window(window)
     failures = []
@@ -69,7 +67,14 @@ def main() -> None:
         deadline = time.monotonic() + timeout
         while not predicate():
             if time.monotonic() >= deadline:
-                raise AssertionError("Layout check did not reach the requested UI state")
+                state = window.evaluate_js("""(() => ({
+                    title: document.title, ready: document.readyState,
+                    error: document.querySelector(".fatal-error")?.innerText,
+                    text: document.body.innerText.slice(0, 240),
+                    quick: document.querySelectorAll(".note-window-menu-note-item").length,
+                    modal: Boolean(document.querySelector(".modal-panel")),
+                }))()""")
+                raise AssertionError(f"Layout check timed out: {state}")
             time.sleep(0.02)
 
     def click(selector):
@@ -98,9 +103,12 @@ def main() -> None:
             failures.append({"case": label, "bounds": bounds})
         return bounds
 
+    exit_code = 2
+
     def probe():
+        nonlocal exit_code
         try:
-            wait_until(lambda: bridge._window_ready)
+            wait_until(lambda: bridge._window_ready, timeout=25)
             install_webview_recovery(window)
             sizes = ((300, 380, 1), (328, 380, 1), (350, 530, 1), (300, 380, 1.25))
             for width, height, zoom in sizes:
@@ -120,7 +128,7 @@ def main() -> None:
                 if menu["scrollWidth"] > menu["clientWidth"] + 1:
                     failures.append({"case": label + " menu horizontal overflow", "bounds": menu})
                 window.run_js('document.querySelector(".note-window-menu-note-list").scrollTop = 10000')
-                check_bounds(label + " last quick note", ".note-window-menu-note-item:last-child")
+                check_bounds(label + " last quick note", ".note-window-menu-note-list > :last-child .note-window-menu-note-item")
                 click('[data-action="note-menu"]')
                 window.run_js('document.querySelector(".format-toolbar").classList.add("visible")')
                 check_bounds(label + " toolbar", ".format-toolbar")
@@ -144,19 +152,23 @@ def main() -> None:
             window.run_js('document.querySelector(".modal-panel").scrollTop = 10000')
             check_bounds(language + " dialog actions", ".modal-actions")
             print(json.dumps({"language": language, "failures": failures}), flush=True)
-            os._exit(1 if failures else 0)
+            exit_code = 1 if failures else 0
         except BaseException as error:
+            traceback.print_exc()
             print(f"ERROR {error}", flush=True)
-            os._exit(2)
+        finally:
+            window.destroy()
 
     def timed_out():
         print("ERROR native layout check timed out", flush=True)
         os._exit(2)
 
-    watchdog = threading.Timer(30, timed_out)
+    watchdog = threading.Timer(60, timed_out)
     watchdog.daemon = True
     watchdog.start()
-    webview.start(probe, gui="edgechromium", private_mode=True)
+    webview.start(probe, gui="edgechromium", private_mode=True, storage_path=str(notes.parent / "webview"))
+    watchdog.cancel()
+    raise SystemExit(exit_code)
 
 
 if __name__ == "__main__":

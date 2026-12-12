@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 const WINDOW_HOVER_SUPPRESSED_CLASS = "window-hover-suppressed";
 
 export function prepareForWindowStartup(
@@ -78,7 +80,8 @@ export function syncPinButtons(root: ParentNode, active: boolean): void {
   root.querySelectorAll<HTMLButtonElement>('[data-action="pin"]').forEach((button) => {
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-label", t("pin"));
+    button.title = t(active ? "unpinWindow" : "pin");
     button.closest(".title-bar")?.classList.toggle("is-pinned", active);
-    if (document.activeElement === button) button.blur();
   });
 }

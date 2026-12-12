@@ -1,0 +1,228 @@
+.note-page {
+  --date-overdue: #af2938;
+  --date-overdue-bg: #ffe5e7;
+  --date-today: #154da7;
+  --date-today-bg: #d3e7ff;
+  --date-soon: #096446;
+  --date-soon-bg: #d9f5e6;
+  --date-later: #406d98;
+  --date-later-bg: #e2f1ff;
+  --date-done-bg: #edeef0;
+  --date-focus: #3267bf;
+}
+
+[data-theme="dark"] .note-page {
+  --date-overdue: #ffb1b4;
+  --date-overdue-bg: #51262d;
+  --date-today: #b0d6ff;
+  --date-today-bg: #164174;
+  --date-soon: #8ee4b5;
+  --date-soon-bg: #144335;
+  --date-later: #8bb2d5;
+  --date-later-bg: #193957;
+  --date-done-bg: #35373d;
+  --date-focus: #accbff;
+}
+
+.ProseMirror .date-chip {
+  --date-edge: 40%;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .28em;
+  margin: 0 .12em;
+  padding: 0 .45em;
+  border-radius: .4em;
+  outline: 1px solid color-mix(in srgb, currentColor var(--date-edge), transparent);
+  outline-offset: -1px;
+  font-family: "Bitty UI", sans-serif;
+  font-size: clamp(11px, .86em, 19px);
+  font-style: normal;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  vertical-align: -.06em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.date-chip .lucide-icon {
+  width: 1.06em;
+  height: 1.06em;
+  stroke-width: 1.9;
+  pointer-events: none;
+}
+
+.date-chip[data-date-state="overdue"] {
+  color: var(--date-overdue);
+  background: var(--date-overdue-bg);
+}
+
+.date-chip[data-date-state="today"] {
+  color: var(--date-today);
+  background: var(--date-today-bg);
+  font-weight: 600;
+}
+
+.date-chip[data-date-state="soon"] {
+  color: var(--date-soon);
+  background: var(--date-soon-bg);
+}
+
+.date-chip[data-date-state="later"] {
+  color: var(--date-later);
+  background: color-mix(in srgb, var(--note-background) 68%, var(--date-later-bg));
+}
+
+.date-chip[data-date-state="done"], .ProseMirror s .date-chip {
+  color: var(--muted);
+  background: var(--date-done-bg);
+  font-weight: 400;
+}
+
+.date-chip[data-date-state="done"]::after, .ProseMirror s .date-chip::after {
+  content: "";
+  position: absolute;
+  inset: 50% .18em auto;
+  height: 1px;
+  background: currentColor;
+  pointer-events: none;
+}
+
+/* A marker can be almost the same hue as the date it surrounds. */
+.text-highlight .date-chip {
+  --date-edge: 60%;
+}
+
+.date-chip:hover, .date-chip[aria-expanded="true"] {
+  --date-edge: 82%;
+}
+
+.ProseMirror .date-chip:focus-visible, .ProseMirror .date-chip.ProseMirror-selectednode {
+  outline: 2px solid var(--date-focus);
+  outline-offset: 1px;
+}
+
+.format-toolbar .insert-date-button[aria-expanded="true"] {
+  background: var(--control-selected-bg);
+}
+
+.date-picker {
+  --picker-inset: 8px;
+  position: absolute;
+  z-index: 12;
+  right: 8px;
+  bottom: var(--picker-inset);
+  width: min(248px, calc(100% - 16px));
+  max-height: calc(100% - var(--picker-inset) - 6px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 10px 11px 9px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 82%, var(--editor-popover-bg));
+  box-shadow: 0 6px 22px rgb(20 20 24 / 17%);
+  font-size: 12px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-page:has(.format-toolbar.visible) .date-picker {
+  --picker-inset: 49px;
+}
+
+.date-picker button {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.date-picker button:hover, .date-shortcuts button {
+  background: var(--control-subtle-hover-bg);
+}
+
+.date-picker button:focus-visible {
+  outline: 2px solid var(--date-focus);
+  outline-offset: -1px;
+}
+
+.date-shortcuts, .date-month, .date-days, .date-week {
+  display: grid;
+  align-items: center;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px 2px;
+  text-align: center;
+}
+
+.date-shortcuts {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.date-shortcuts button:hover {
+  color: var(--date-soon);
+  background: var(--date-soon-bg);
+}
+
+.date-shortcuts button[data-offset="0"], .date-days button[aria-current="date"] {
+  color: var(--date-today);
+  background: var(--date-today-bg);
+  font-weight: 600;
+  outline-color: var(--date-today);
+}
+
+.date-shortcuts button[data-offset="0"]:hover, .date-days button[aria-current="date"]:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.date-month {
+  grid-template-columns: 1fr 25px 25px;
+  margin: 6px 0 3px;
+  padding-left: 5px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.date-month svg {
+  transform: rotate(-90deg);
+}
+
+.date-week {
+  height: 20px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.date-days button {
+  height: 23px;
+}
+
+.date-days button[aria-pressed="true"] {
+  background: var(--date-focus);
+  color: var(--surface);
+}
+
+.date-days button[aria-current="date"][aria-pressed="true"] {
+  background: var(--date-today);
+  color: var(--date-today-bg);
+}
+
+.date-picker .date-remove {
+  width: 100%;
+  height: 27px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--muted);
+}
+
+.date-picker .date-remove:hover {
+  color: var(--date-overdue);
+  background: transparent;
+}

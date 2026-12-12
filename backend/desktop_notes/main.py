@@ -4,6 +4,8 @@ import ctypes
 import ctypes.wintypes
 import json
 import logging
+import os
+import re
 import sys
 import threading
 import time
@@ -36,17 +38,24 @@ from .updates import UpdateService
 from .window_coordinator import WindowCoordinator, WindowSession
 
 
-AUXILIARY_LOAD_TIMEOUT_SECONDS = 8.0
+# Each window creates its own WebView2 surface. The first also starts .NET.
+FIRST_RUNTIME_TIMEOUT_SECONDS = 60.0
+NOTE_RUNTIME_TIMEOUT_SECONDS = 30.0
+PAGE_LOAD_TIMEOUT_SECONDS = 30.0
 SINGLE_INSTANCE_MUTEX_NAME = "Local\\Bitty.Singleton"
 SHOW_MAIN_EVENT_NAME = "Local\\Bitty.ShowMain"
 
 
 def _auto_update_enabled_on_startup() -> bool:
-    try:
-        raw = json.loads(local_config_path().read_text(encoding="utf-8"))
-        return not isinstance(raw, dict) or raw.get("auto_update", True) is not False
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        return True
+    path = local_config_path()
+    for candidate in (path, path.with_suffix(path.suffix + ".bak")):
+        try:
+            raw = json.loads(candidate.read_text(encoding="utf-8-sig"))
+            if isinstance(raw, dict):
+                return raw.get("auto_update", True) is True
+        except (OSError, ValueError, TypeError):
+            continue
+    return not path.exists()
 
 
 def _configure_logging() -> None:
@@ -67,9 +76,11 @@ def _show_window_when_ready(
     target_window: object,
     target_bridge: DesktopBridge,
     on_failure: Callable[[], None],
-    timeout_seconds: float = AUXILIARY_LOAD_TIMEOUT_SECONDS,
+    timeout_seconds: float = PAGE_LOAD_TIMEOUT_SECONDS,
     *,
+    runtime_timeout_seconds: float | None = None,
     on_ready: Callable[[], None] | None = None,
+    reveal_window: bool = True,
 ) -> threading.Timer:
     """Reveal only validated content; close promptly on failure or timeout."""
     completion_lock = threading.Lock()
@@ -89,13 +100,14 @@ def _show_window_when_ready(
             return
         timer.cancel()
         try:
-            target_window.show()
-            refresh_webview_surface(target_window)
+            if reveal_window:
+                target_window.show()
+                refresh_webview_surface(target_window)
             if on_ready is not None:
                 on_ready()
             logging.info("Note window ready in %.0f ms.", (time.monotonic() - started) * 1000)
         except Exception:
-            logging.exception("Failed to reveal a loaded auxiliary window.")
+            logging.exception("Failed to initialize a loaded window.")
             on_failure()
 
     def fail(stage: str) -> None:
@@ -118,12 +130,35 @@ def _show_window_when_ready(
             timer.cancel()
             target_bridge._cancel_window_startup()
 
-    timer = threading.Timer(timeout_seconds, lambda: target_bridge.window_failed("timeout"))
-    timer.daemon = True
+    def timeout() -> None:
+        target_bridge.window_failed("timeout")
+
+    page_timer = threading.Timer(timeout_seconds, timeout)
+    page_timer.daemon = True
+    timer = page_timer
+    if runtime_timeout_seconds is not None:
+        timer = threading.Timer(runtime_timeout_seconds, timeout)
+        timer.daemon = True
     target_window.events.closed += cancel
     target_bridge._set_window_failed_callback(fail)
     target_bridge._set_window_ready_callback(reveal)
     timer.start()
+    if runtime_timeout_seconds is not None:
+        def page_started() -> None:
+            nonlocal timer
+            with completion_lock:
+                if completed or timer is page_timer:
+                    return
+                timer.cancel()
+                timer = page_timer
+                logging.info("WebView2 initialized in %.0f ms.", (time.monotonic() - started) * 1000)
+                timer.start()
+
+        # Unlike the initial window, a child can already be loading when
+        # create_window returns. Subscribe first, then catch up if it fired.
+        target_window.events.before_load += page_started
+        if target_window.events.before_load.is_set():
+            page_started()
     return timer
 
 
@@ -289,15 +324,30 @@ def _visible_window_bounds(
     return physical_x, physical_y, width, height
 
 
+def _instance_suffix() -> str:
+    """Scope native smoke tests to their disposable profile, leaving normal installs unchanged."""
+    token = os.environ.get("BITTY_TEST_INSTANCE", "")
+    if not re.fullmatch(r"[0-9a-f]{32}", token):
+        return ""
+    profile = local_config_path().parent.parent
+    if profile.name == token and profile.parent.name == "native-e2e":
+        return f".Test.{token}"
+    return ""
+
+
 def _single_instance() -> tuple[object, object | None] | None:
     if sys.platform != "win32":
         return object(), None
+    suffix = _instance_suffix()
+    if suffix:
+        # Keep the disposable test instance out of an installed app's taskbar group.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("BittyNote" + suffix)
     create_event = ctypes.windll.kernel32.CreateEventW
     create_event.restype = ctypes.wintypes.HANDLE
-    activation_event = create_event(None, False, False, SHOW_MAIN_EVENT_NAME)
+    activation_event = create_event(None, False, False, SHOW_MAIN_EVENT_NAME + suffix)
     create_mutex = ctypes.windll.kernel32.CreateMutexW
     create_mutex.restype = ctypes.wintypes.HANDLE
-    handle = create_mutex(None, False, SINGLE_INSTANCE_MUTEX_NAME)
+    handle = create_mutex(None, False, SINGLE_INSTANCE_MUTEX_NAME + suffix)
     if not handle or ctypes.windll.kernel32.GetLastError() == 183:
         if activation_event:
             ctypes.windll.kernel32.SetEvent(activation_event)
@@ -391,7 +441,11 @@ def _restore_open_note_windows(
     coordinator: WindowCoordinator,
 ) -> list[str]:
     try:
-        names = [note["name"] for note in bridge.list_notes()]
+        names = getattr(bridge, "_startup_names", None)
+        if names is None:
+            names = [note["name"] for note in bridge.list_notes()]
+        else:
+            bridge._startup_names = None
         return coordinator.restore_auxiliaries(names)
     except Exception:
         logging.exception("Failed to restore auxiliary note windows.")
@@ -400,9 +454,15 @@ def _restore_open_note_windows(
 
 def main() -> None:
     store_package = is_store_package()
+    executable_dir = Path(sys.executable).parent
+    velopack_build = (
+        not store_package and getattr(sys, "frozen", False)
+        and (executable_dir / "sq.version").is_file()
+        and (executable_dir.parent / "Update.exe").is_file()
+    )
     if not store_package:
         velopack.App().set_auto_apply_on_startup(
-            _auto_update_enabled_on_startup()
+            velopack_build and _auto_update_enabled_on_startup()
         ).run()
     instance_handles = _single_instance()
     if instance_handles is None:
@@ -413,8 +473,11 @@ def main() -> None:
     default_notes = documents_directory() / "Bitty-Note"
     config_store = ConfigStore(local_config_path(), default_notes)
     config = config_store.config
-    set_language(config.language)
-    if config.autostart:
+    set_language(config.effective_language)
+    # Developer and portable launches share preferences with installed builds.
+    # They must not redirect an existing login entry to a temporary executable.
+    installed = store_package or (velopack_build and not (executable_dir.parent / ".portable").exists())
+    if installed and config.autostart:
         try:
             set_autostart(True)
         except Exception:
@@ -639,6 +702,7 @@ def main() -> None:
 
             _show_window_when_ready(
                 note_window, note_bridge, load_failed,
+                runtime_timeout_seconds=NOTE_RUNTIME_TIMEOUT_SECONDS,
                 on_ready=lambda: coordinator.mark_ready(session_id),
             )
             install_webview_recovery(note_window, note_bridge.window_failed)
@@ -657,9 +721,27 @@ def main() -> None:
         if not _restore_open_note_windows(bridge, coordinator):
             coordinator.show_main()
         _watch_for_main_window_requests(activation_event, coordinator)
-        update_service.start()
+        if velopack_build:
+            update_service.start()
 
-    bridge._set_window_ready_callback(restore_notes_or_show_main)
+    def main_failed() -> None:
+        bridge.allow_close = True
+        try:
+            if sys.platform == "win32":
+                ctypes.windll.user32.MessageBoxW(
+                    None, text(
+                        "Bitty couldn't start. Reopen the app or repair Microsoft Edge WebView2.",
+                        "小记启动失败，请重新打开应用或修复 Microsoft Edge WebView2。",
+                    ), text("Bitty", "小记"), 0x10,
+                )
+        finally:
+            window.destroy()
+
+    _show_window_when_ready(
+        window, bridge, main_failed, runtime_timeout_seconds=FIRST_RUNTIME_TIMEOUT_SECONDS,
+        on_ready=restore_notes_or_show_main, reveal_window=False,
+    )
+    window.events.shown += lambda: install_webview_recovery(window, bridge.window_failed)
     webview.start(gui="edgechromium", debug=False, private_mode=True)
     update_service.stop()
 

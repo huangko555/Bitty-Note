@@ -1,0 +1,370 @@
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  --note-background: var(--paper);
+  background: var(--note-background);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.resize-handle {
+  position: fixed;
+  z-index: 1000;
+}
+
+.resize-top, .resize-bottom {
+  left: 10px;
+  right: 10px;
+  height: 6px;
+}
+
+.resize-left, .resize-right {
+  top: 10px;
+  bottom: 10px;
+  width: 6px;
+}
+
+.resize-top {
+  top: 0;
+  cursor: ns-resize;
+}
+
+.resize-bottom {
+  bottom: 0;
+  cursor: ns-resize;
+}
+
+.resize-left {
+  left: 0;
+  cursor: ew-resize;
+}
+
+.resize-right {
+  right: 0;
+  cursor: ew-resize;
+}
+
+.resize-top-left, .resize-top-right, .resize-bottom-left, .resize-bottom-right {
+  width: 12px;
+  height: 12px;
+}
+
+.resize-top-left {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.resize-top-right {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.resize-bottom-left {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.resize-bottom-right {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.title-bar {
+  position: relative;
+  z-index: 10;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  grid-template-columns: 112px 1fr 112px;
+  align-items: center;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  cursor: default;
+}
+
+.title-left, .window-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: max-content;
+  align-items: center;
+}
+
+.title-left {
+  grid-column: 1;
+  justify-self: start;
+  gap: 4px;
+}
+
+.window-actions {
+  grid-column: 3;
+  justify-self: end;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.quiet-title-bar .title-left, .quiet-title-bar .window-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s ease;
+}
+
+.quiet-title-bar .window-title {
+  position: absolute;
+  right: 7px;
+  left: 7px;
+  transition: right .12s ease, left .12s ease;
+}
+
+.quiet-title-bar .title-bar {
+  border-bottom-color: transparent;
+  transition: border-color .12s ease;
+}
+
+.quiet-title-bar .title-bar:hover,
+.quiet-title-bar .title-bar:focus-within {
+  border-bottom-color: var(--line);
+}
+
+.quiet-title-bar .title-bar:hover .window-title,
+.quiet-title-bar .title-bar:focus-within .window-title {
+  right: 71px;
+  left: 71px;
+}
+
+.quiet-title-bar .title-bar:hover .title-left,
+.quiet-title-bar .title-bar:hover .window-actions,
+.quiet-title-bar .title-bar:focus-within .title-left,
+.quiet-title-bar .title-bar:focus-within .window-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.window-hover-suppressed .quiet-title-bar .title-bar {
+  border-bottom-color: transparent;
+  transition: none;
+}
+
+.window-hover-suppressed .quiet-title-bar .title-bar .title-left,
+.window-hover-suppressed .quiet-title-bar .title-bar .window-actions {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.window-hover-suppressed .quiet-title-bar .title-bar .window-title {
+  right: 7px;
+  left: 7px;
+  transition: none;
+}
+
+[data-highlight-color="red"] {
+  --text-highlight-color: var(--text-highlight-red);
+}
+
+[data-highlight-color="yellow"] {
+  --text-highlight-color: var(--text-highlight-yellow);
+}
+
+[data-highlight-color="blue"] {
+  --text-highlight-color: var(--text-highlight-blue);
+}
+
+[data-highlight-color="green"] {
+  --text-highlight-color: var(--text-highlight-green);
+}
+
+/* A pinned window keeps the pin visible, even after restoring from minimize. */
+.quiet-title-bar .title-bar.note-title-bar.is-pinned .title-left {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.quiet-title-bar .note-title-bar.is-pinned .window-title {
+  right: 39px;
+  left: 39px;
+}
+
+.quiet-title-bar .title-bar.note-title-bar:hover .window-title,
+.quiet-title-bar .title-bar.note-title-bar:focus-within .window-title {
+  right: 75px;
+  left: 75px;
+}
+
+.quiet-title-bar .title-bar.is-renaming .window-title,
+.window-hover-suppressed .quiet-title-bar .title-bar.is-renaming .window-title {
+  right: 79px;
+  left: 79px;
+  transition: none;
+}
+
+.title-bar.is-renaming .window-title {
+  pointer-events: none;
+}
+
+.quiet-title-bar .title-bar.is-renaming .title-left,
+.quiet-title-bar .title-bar.is-renaming .window-actions,
+.window-hover-suppressed .quiet-title-bar .title-bar.is-renaming .title-left,
+.window-hover-suppressed .quiet-title-bar .title-bar.is-renaming .window-actions {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+
+.quiet-title-bar .title-bar.is-renaming {
+  transition: none;
+}
+
+.window-title {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.window-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.title-rename-input {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: 0;
+  width: auto;
+  min-width: 0;
+  max-width: 190px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-compact);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+  pointer-events: auto;
+  user-select: text;
+  transition: none;
+  animation: none;
+}
+
+.title-rename-input:focus {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.title-rename-input.is-invalid, .title-rename-input.is-invalid:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.app-mark {
+  position: relative;
+  top: 2px;
+  margin-left: 5px;
+  color: var(--ink);
+  font-family: "Bitty Script", cursive;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.window-button, .icon-button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-compact);
+  line-height: 0;
+}
+
+.window-button:hover, .icon-button:hover {
+  background: var(--control-hover-bg);
+}
+
+.window-button:active, .icon-button:active {
+  background: var(--control-pressed-bg);
+}
+
+.main-close-button:hover {
+  color: white;
+  background: #d94a43;
+}
+
+.main-close-button:active {
+  color: white;
+  background: #bd3732;
+}
+
+.note-title-bar .note-menu-button.is-active,
+.note-title-bar .note-menu-button.is-active:hover {
+  color: var(--ink);
+  background: var(--control-selected-bg);
+}
+
+.note-title-bar .note-menu-button.is-active:active {
+  color: var(--ink);
+  background: var(--control-pressed-bg);
+}
+
+#window-pin-button .unpin-symbol,
+:root:not(.window-hover-suppressed) #window-pin-button[aria-pressed="true"]:is(:hover, :focus-visible) .pin-symbol {
+  display: none;
+}
+
+:root:not(.window-hover-suppressed) #window-pin-button[aria-pressed="true"]:is(:hover, :focus-visible) .unpin-symbol {
+  display: block;
+}
+
+.window-hover-suppressed .window-button:not(.main-close-button):hover {
+  color: inherit;
+  background: transparent;
+}
+
+.lucide-icon {
+  display: block;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.no-drag, button, input, textarea, .ProseMirror {
+  -webkit-app-region: no-drag;
+}
+
+.window-title-text.is-renamable:hover {
+  color: var(--ink);
+  text-decoration: underline dotted var(--line-strong);
+  text-underline-offset: 4px;
+}

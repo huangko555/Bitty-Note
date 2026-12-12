@@ -27,6 +27,7 @@ class OpenedNote:
     has_bom: bool
     newline: Literal["\n", "\r\n"]
     background: NoteBackground = "default"
+    header: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -40,6 +41,7 @@ class SaveResult:
     has_bom: bool = False
     newline: Literal["\n", "\r\n"] = "\n"
     external_background: NoteBackground = "default"
+    header: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -50,8 +52,10 @@ class MigrationResult:
     copied_count: int
     recycled_count: int
     retained_files: tuple[str, ...]
+    renamed_files: tuple[tuple[str, str], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["retained_files"] = list(self.retained_files)
+        data["renamed_files"] = [list(pair) for pair in self.renamed_files]
         return data

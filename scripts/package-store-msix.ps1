@@ -96,8 +96,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 Copy-Item -LiteralPath $priOutput -Destination (Join-Path $packageRoot 'resources.pri')
 
-$outputDirectory = Join-Path $projectRoot 'release\store'
-New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
+. (Join-Path $PSScriptRoot 'release-artifacts.ps1')
+$outputDirectory = New-PackageStagingDirectory
 $outputPackage = Join-Path $outputDirectory "BittyNote-$msixVersion-x64.msix"
 & $makeAppx.FullName pack /d $packageRoot /p $outputPackage /o
 if ($LASTEXITCODE -ne 0) {
@@ -115,4 +115,6 @@ if ($CertificateThumbprint) {
     }
 }
 
-Write-Host "Store MSIX package completed: $outputPackage"
+Assert-AppArchive -Path $outputPackage -AppRoot 'Bitty-Note'
+$current = Complete-LocalPackage -Channel store -Staging $outputDirectory
+Write-Host "Store MSIX package completed: $(Join-Path $current (Split-Path -Leaf $outputPackage))"

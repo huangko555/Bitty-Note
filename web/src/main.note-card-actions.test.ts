@@ -22,11 +22,9 @@ const bootstrap: BootstrapData = {
     window_width: 350,
     window_height: 530,
     note_window_sizes: {},
-    last_note: null,
     editor_font: "DengXian",
     editor_font_size: 14,
     heading_divider: true,
-    heading_list_highlight: true,
     editor_highlight_color: "#456FC4",
     text_highlight_color: "green",
     auto_update: true,
@@ -58,16 +56,16 @@ describe("home note card actions", () => {
   const setNotePinned = vi.fn().mockResolvedValue([note.name]);
   const restoreArchivedNote = vi.fn().mockResolvedValue(undefined);
   const deleteArchivedNote = vi.fn().mockResolvedValue(undefined);
+  const createNote = vi.fn().mockResolvedValue({ name: "Created.md" });
+  const duplicateNote = vi.fn().mockResolvedValue({ name: "Copy.md" });
   const listNotes = vi.fn().mockResolvedValue([]);
   const listArchivedNotes = vi.fn().mockResolvedValue([note]);
-  const rememberLastNote = vi.fn().mockResolvedValue(undefined);
   let listeners: [string, EventListenerOrEventListenerObject, boolean | AddEventListenerOptions | undefined][];
 
   beforeEach(async () => {
     vi.resetModules();
-    listNotes.mockReset().mockResolvedValueOnce([note]).mockResolvedValue([]);
+    listNotes.mockReset().mockResolvedValue([]);
     listArchivedNotes.mockReset().mockResolvedValue([note]);
-    rememberLastNote.mockReset().mockResolvedValue(undefined);
     listeners = [];
     const addListener = window.addEventListener.bind(window);
     vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
@@ -76,14 +74,14 @@ describe("home note card actions", () => {
     });
     document.body.innerHTML = '<div id="app"></div>';
     vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-    vi.spyOn(window, "setInterval").mockReturnValue(0);
     const api = {
       bootstrap: vi.fn().mockResolvedValue(bootstrap),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
-      rememberLastNote,
       checkUpdate: vi.fn().mockResolvedValue(bootstrap.update_state),
       listNotes,
       listArchivedNotes,
+      legacyArchiveCount: vi.fn().mockResolvedValue(0),
+      createNote, duplicateNote,
       requestNoteRename: vi.fn().mockResolvedValue("available"),
       openNoteWindow,
       openNoteInEditor,
@@ -104,6 +102,9 @@ describe("home note card actions", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     connectApi.mockReset();
+    vi.useRealTimers();
+    createNote.mockClear();
+    duplicateNote.mockClear();
     openNoteWindow.mockClear();
     openNoteInEditor.mockClear();
     archiveNote.mockClear();
@@ -184,6 +185,73 @@ describe("home note card actions", () => {
     ]);
     expect(document.querySelector(".note-card.is-pinned")).toBeNull();
     expect(document.querySelector(".note-pin-indicator")).toBeNull();
+  });
+
+  it("retries only opening a file that was already created", async () => {
+    openNoteWindow.mockRejectedValueOnce(new Error("WebView failed"));
+    document.querySelector<HTMLButtonElement>(".create-button")!.click();
+    const input = document.querySelector<HTMLInputElement>(".create-panel input")!;
+    const enter = (isComposing = false) =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing, bubbles: true }));
+    enter(true);
+    expect(createNote).not.toHaveBeenCalled();
+    input.value = "Created";
+    enter();
+    enter();
+    await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledOnce());
+    document.querySelector<HTMLButtonElement>(".modal-actions .primary")!.click();
+    await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledTimes(2));
+    expect(createNote).toHaveBeenCalledExactlyOnceWith("Created");
+    expect(openNoteWindow.mock.calls).toEqual([["Created.md", true], ["Created.md", true]]);
+  });
+
+  it("keeps plain copy and copy-and-open separate and supports keyboard context navigation", async () => {
+    const more = document.querySelector<HTMLButtonElement>('[data-command="more"]')!;
+    more.focus();
+    more.click();
+    const menu = document.querySelector(".note-context-menu")!;
+    expect(document.activeElement).toBe(menu.querySelector("button"));
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(document.activeElement).toBe(menu.querySelector("button:last-child"));
+    menu.querySelector<HTMLButtonElement>('[data-action="copy"]')!.click();
+    const input = document.querySelector<HTMLInputElement>(".create-panel input")!;
+    input.value = "Copy";
+    document.querySelector<HTMLButtonElement>('[data-action="copy-open"]')!.click();
+    await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledWith("Copy.md", false));
+    expect(duplicateNote).toHaveBeenCalledExactlyOnceWith(note.name, "Copy");
+  });
+
+  it("clears archive confirmation locally and never navigates when its timeout fires", async () => {
+    vi.useFakeTimers();
+    const main = document.querySelector<HTMLElement>(".home-page")!;
+    main.scrollTop = 1290;
+    const action = main.querySelector<HTMLButtonElement>(".archive-button")!;
+    action.click();
+    expect(action.classList.contains("confirm")).toBe(true);
+    expect(main.scrollTop).toBe(1290);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(action.isConnected).toBe(true);
+    expect(action.classList.contains("confirm")).toBe(false);
+    expect(main.scrollTop).toBe(1290);
+    action.click();
+    main.querySelector<HTMLButtonElement>('[data-action="settings"]')!.click();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(document.querySelector(".settings-page")).not.toBeNull();
+    expect(archiveNote).not.toHaveBeenCalled();
+  });
+
+  it("offers retry instead of showing an empty archive on a read failure", async () => {
+    listArchivedNotes.mockRejectedValueOnce(new Error("Access denied"));
+    document.querySelector<HTMLButtonElement>('[data-action="show-archive"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-action="retry"]')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-action="retry"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector(".archived-note-card")).not.toBeNull());
+    const archive = document.querySelector<HTMLElement>(".archive-page")!;
+    archive.scrollTop = 1395;
+    archive.querySelector<HTMLButtonElement>('[data-command="delete"]')!.click();
+    expect(archive.isConnected).toBe(true);
+    expect(archive.scrollTop).toBe(1395);
+    expect(deleteArchivedNote).not.toHaveBeenCalled();
   });
 
   it("opens the copy dialog from the home context menu", () => {

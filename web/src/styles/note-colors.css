@@ -1,0 +1,107 @@
+/* Paper is for reading. Swatches, card edges and quick-open dots use
+   stronger tones so the same seven choices stay distinct in either theme. */
+:is([data-note-background="sand"], [data-background="sand"]) {
+  --note-sheet: #fff5d6;
+  --note-swatch: #f8d87b;
+  --note-accent: #956705;
+}
+
+:is([data-note-background="peach"], [data-background="peach"]) {
+  --note-sheet: #ffe9da;
+  --note-swatch: #ffba91;
+  --note-accent: #b34f26;
+}
+
+:is([data-note-background="rose"], [data-background="rose"]) {
+  --note-sheet: #fbe5ed;
+  --note-swatch: #f4afc9;
+  --note-accent: #af4169;
+}
+
+:is([data-note-background="lavender"], [data-background="lavender"]) {
+  --note-sheet: #ede9ff;
+  --note-swatch: #cbbaff;
+  --note-accent: #7351ba;
+}
+
+:is([data-note-background="sky"], [data-background="sky"]) {
+  --note-sheet: #e2f2ff;
+  --note-swatch: #9bd2fa;
+  --note-accent: #236da4;
+}
+
+:is([data-note-background="mint"], [data-background="mint"]) {
+  --note-sheet: #dcf5ec;
+  --note-swatch: #86d9bf;
+  --note-accent: #207657;
+}
+
+:is([data-note-background="gray"], [data-background="gray"]) {
+  --note-sheet: #e9edf3;
+  --note-swatch: #bdc8da;
+  --note-accent: #5b6b83;
+}
+
+[data-theme="dark"] :is([data-note-background="sand"], [data-background="sand"]) {
+  --note-sheet: #282623;
+  --note-swatch: #f1c66b;
+  --note-accent: #f5d48c;
+}
+
+[data-theme="dark"] :is([data-note-background="peach"], [data-background="peach"]) {
+  --note-sheet: #2d2525;
+  --note-swatch: #f79c7b;
+  --note-accent: #ffb599;
+}
+
+[data-theme="dark"] :is([data-note-background="rose"], [data-background="rose"]) {
+  --note-sheet: #2d222b;
+  --note-swatch: #e990b2;
+  --note-accent: #f6aacb;
+}
+
+[data-theme="dark"] :is([data-note-background="lavender"], [data-background="lavender"]) {
+  --note-sheet: #252338;
+  --note-swatch: #aa98f6;
+  --note-accent: #c7b5ff;
+}
+
+[data-theme="dark"] :is([data-note-background="sky"], [data-background="sky"]) {
+  --note-sheet: #1b2839;
+  --note-swatch: #75b5f3;
+  --note-accent: #9fcfff;
+}
+
+[data-theme="dark"] :is([data-note-background="mint"], [data-background="mint"]) {
+  --note-sheet: #192d2d;
+  --note-swatch: #66c9af;
+  --note-accent: #8ee0c5;
+}
+
+[data-theme="dark"] :is([data-note-background="gray"], [data-background="gray"]) {
+  --note-sheet: #242932;
+  --note-swatch: #99a9bf;
+  --note-accent: #b8c7de;
+}
+
+.app-shell[data-note-background]:not([data-note-background="default"]) {
+  --note-background: var(--note-sheet);
+  --note-state-color: var(--note-accent);
+}
+
+.note-card[data-note-background]:not([data-note-background="default"]) {
+  --note-background: var(--note-swatch);
+  --note-state-color: var(--note-accent);
+}
+
+/* Keep large dark surfaces subdued and reserve clearer colors for small marks. */
+[data-theme="dark"] .app-shell[data-note-background]:not([data-note-background="default"]) {
+  --ink: #edeef2;
+  --muted: #b7bbc5;
+  --line: rgb(235 240 255 / 14%);
+  --line-strong: rgb(235 240 255 / 40%);
+}
+
+[data-theme="dark"] .app-shell[data-note-background]:not([data-note-background="default"]) .window-title {
+  color: var(--note-accent);
+}

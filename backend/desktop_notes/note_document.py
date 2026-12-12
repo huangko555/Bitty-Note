@@ -17,8 +17,8 @@ NOTE_BACKGROUNDS: tuple[NoteBackground, ...] = (
     "gray",
 )
 _BACKGROUND_LINE = re.compile(
-    r"^(?P<indent>[ \t]*)bitty-background[ \t]*:[ \t]*"
-    r"(?P<value>[^#\n]*?)[ \t]*(?:#.*)?$"
+    r"^bitty-background[ \t]*:[ \t]*"
+    r"(?P<value>[^#\n]*?)[ \t]*(?P<comment>#.*)?$"
 )
 _LEADING_BLANK_LINES = re.compile(r"^(?:[ \t]*\n)+")
 
@@ -28,6 +28,13 @@ class NoteDocument:
     content: str
     background: NoteBackground = DEFAULT_NOTE_BACKGROUND
     front_matter: str | None = None
+    separator: str = ""
+
+    @property
+    def header(self) -> str:
+        if self.front_matter is None:
+            return ""
+        return f"---\n{self.front_matter}---{self.separator}"
 
 
 def validate_note_background(value: str) -> NoteBackground:
@@ -52,7 +59,9 @@ def parse_note_document(text: str) -> NoteDocument:
 
     front_matter = "".join(lines[1:closing_index])
     body = "".join(lines[closing_index + 1 :])
-    body = _LEADING_BLANK_LINES.sub("", body)
+    remainder = body
+    body = _LEADING_BLANK_LINES.sub("", remainder)
+    separator = lines[closing_index][3:] + remainder[:len(remainder) - len(body)]
     background: NoteBackground = DEFAULT_NOTE_BACKGROUND
     for line in front_matter.splitlines():
         match = _BACKGROUND_LINE.match(line)
@@ -69,6 +78,7 @@ def parse_note_document(text: str) -> NoteDocument:
         content=body,
         background=background,
         front_matter=front_matter,
+        separator=separator,
     )
 
 
@@ -85,36 +95,31 @@ def render_note_document(
         suffix = f"\n{content}" if content else ""
         return f"---\nbitty-background: {normalized_background}\n---\n{suffix}"
 
+    # An edit to the body must leave even unknown keys and spacing untouched.
+    if normalized_background == document.background:
+        separator = "\n" if not document.separator and content else ""
+        return document.header + separator + content
+
     output_lines: list[str] = []
-    background_written = False
+    changed = False
     for line in document.front_matter.splitlines(keepends=True):
-        bare_line = line.removesuffix("\n")
-        match = _BACKGROUND_LINE.match(bare_line)
+        match = _BACKGROUND_LINE.match(line.removesuffix("\n"))
         if match is None:
             output_lines.append(line)
             continue
-        existing_value = match.group("value").strip()
-        if len(existing_value) >= 2 and existing_value[0] == existing_value[-1] \
-                and existing_value[0] in {'"', "'"}:
-            existing_value = existing_value[1:-1]
-        if existing_value not in NOTE_BACKGROUNDS \
-                and normalized_background == DEFAULT_NOTE_BACKGROUND:
-            output_lines.append(line)
+        # Drop a redundant property, but keep a commented line intact.
+        if normalized_background == DEFAULT_NOTE_BACKGROUND and match["comment"] is None:
             continue
-        if normalized_background != DEFAULT_NOTE_BACKGROUND and not background_written:
-            output_lines.append(f"{match.group('indent')}bitty-background: "
-                                f"{normalized_background}\n")
-            background_written = True
+        value = match.group("value")
+        quote = value[0] if len(value) > 1 and value[0] in "'\"" and value[-1] == value[0] else ""
+        start, end = match.span("value")
+        output_lines.append(f"{line[:start]}{quote}{normalized_background}{quote}{line[end:]}")
+        changed = True
 
-    if normalized_background != DEFAULT_NOTE_BACKGROUND and not background_written:
-        if output_lines and not output_lines[-1].endswith("\n"):
-            output_lines[-1] += "\n"
+    if normalized_background != DEFAULT_NOTE_BACKGROUND and not changed:
         output_lines.append(f"bitty-background: {normalized_background}\n")
-
     front_matter = "".join(output_lines)
     if not front_matter.strip():
         return content
-    if not front_matter.endswith("\n"):
-        front_matter += "\n"
-    suffix = f"\n{content}" if content else ""
-    return f"---\n{front_matter}---\n{suffix}"
+    separator = document.separator or ("\n" if content else "")
+    return f"---\n{front_matter}---{separator}{content}"

@@ -8,5 +8,14 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     target: "es2022",
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "markdown", test: /[\\/]node_modules[\\/]markdown-it(?:-task-lists)?[\\/]/ },
+          ],
+        },
+      },
+    },
   },
 });

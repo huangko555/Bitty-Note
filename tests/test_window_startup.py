@@ -15,14 +15,19 @@ from desktop_notes.window_coordinator import WindowCoordinator, WindowSession
 class Event:
     def __init__(self):
         self.handlers = []
+        self.fired = False
 
     def __iadd__(self, callback):
         self.handlers.append(callback)
         return self
 
     def emit(self):
+        self.fired = True
         for callback in self.handlers:
             callback()
+
+    def is_set(self):
+        return self.fired
 
 
 class Window:
@@ -32,7 +37,7 @@ class Window:
     def __init__(self):
         self.shown = 0
         self.destroyed = 0
-        self.events = SimpleNamespace(closed=Event())
+        self.events = SimpleNamespace(closed=Event(), before_load=Event())
 
     def show(self):
         self.shown += 1
@@ -146,6 +151,61 @@ def test_timeout_fails_once_and_cannot_later_show_a_window(tmp_path):
     assert failed.wait(1)
     assert bridge.window_failed("timeout") is False
     assert child.shown == 0
+
+
+@pytest.mark.parametrize("finish", ["ready", "close", "timeout"])
+@pytest.mark.parametrize("already_loading", [False, True])
+def test_window_gets_one_separate_page_deadline(tmp_path, monkeypatch, finish, already_loading):
+    from desktop_notes import main
+
+    timers = []
+
+    class Timer:
+        def __init__(self, seconds, callback):
+            self.seconds = seconds
+            self.callback = callback
+            self.cancelled = False
+
+        def start(self):
+            timers.append(self)
+
+        def cancel(self):
+            self.cancelled = True
+
+    monkeypatch.setattr(main.threading, "Timer", Timer)
+    window = Window()
+    store = ConfigStore(tmp_path / "config.json", tmp_path / "notes")
+    if already_loading:
+        window.events.before_load.emit()
+        bridge = DesktopBridge(store, window_role="note", initial_note="Probe.md")
+        runtime = main.NOTE_RUNTIME_TIMEOUT_SECONDS
+    else:
+        bridge = DesktopBridge(store)
+        runtime = main.FIRST_RUNTIME_TIMEOUT_SECONDS
+    failed = threading.Event()
+    ready = threading.Event()
+    _show_window_when_ready(
+        window, bridge, failed.set, runtime_timeout_seconds=runtime,
+        on_ready=ready.set, reveal_window=already_loading,
+    )
+    assert len(timers) == (2 if already_loading else 1)
+    window.events.before_load.emit()
+    window.events.before_load.emit()
+    assert [t.seconds for t in timers] == [runtime, main.PAGE_LOAD_TIMEOUT_SECONDS]
+    assert timers[0].cancelled
+    if finish == "ready":
+        bridge.window_ready("Probe.md" if already_loading else None)
+        assert ready.is_set()
+    elif finish == "close":
+        window.events.closed.emit()
+    else:
+        timers[1].callback()
+        assert failed.wait(1)
+    assert timers[1].cancelled
+    assert window.shown == int(finish == "ready" and already_loading)
+    assert failed.is_set() == (finish == "timeout")
+    window.events.before_load.emit()
+    assert len(timers) == 2
 
 
 def test_timeout_is_not_blocked_by_an_in_progress_bootstrap(tmp_path):
@@ -305,10 +365,10 @@ def test_failed_copied_note_does_not_block_the_native_ui_thread(tmp_path, monkey
 
     main_window = MainWindow()
     coordinator.register(WindowSession("main", "main", main_window, SimpleNamespace()))
-    coordinator.register(WindowSession("original", "note", Window(), SimpleNamespace(), "Original.md"))
     bridge = DesktopBridge(store, coordinator)
-    bridge.create_note("Original")
-    copied = bridge.duplicate_note("Original.md", "Copy")
+    original = bridge.create_note("Original")
+    coordinator.register(WindowSession("original", "note", Window(), SimpleNamespace(), original["name"]))
+    copied = bridge.duplicate_note(original["name"], "Copy")
     handlers = {}
     timers = []
 
@@ -372,10 +432,85 @@ def test_failed_copied_note_does_not_block_the_native_ui_thread(tmp_path, monkey
             timer.cancel()
 
 
-def test_startup_update_preference_accepts_malformed_json_objects(tmp_path, monkeypatch):
+def test_startup_does_not_auto_apply_when_preferences_are_unreadable(tmp_path, monkeypatch):
     import json
     from desktop_notes import main
     path = tmp_path / "config.json"
     path.write_text(json.dumps([]), encoding="utf-8")
     monkeypatch.setattr(main, "local_config_path", lambda: path)
+    assert main._auto_update_enabled_on_startup() is False
+    path.with_suffix(".json.bak").write_text('{"auto_update": true}', encoding="utf-8-sig")
     assert main._auto_update_enabled_on_startup() is True
+    path.write_text('{"auto_update": false}', encoding="utf-8-sig")
+    assert main._auto_update_enabled_on_startup() is False
+
+
+@pytest.mark.parametrize(
+    "kind, refresh, apply",
+    [
+        ("source", False, False),
+        ("preview", False, False),
+        ("portable", False, True),
+        ("installed", True, True),
+        ("store", True, False),
+    ],
+)
+def test_startup_keeps_development_and_portable_runs_out_of_installed_autostart(
+    tmp_path, monkeypatch, kind, refresh, apply,
+):
+    from unittest.mock import Mock
+    from desktop_notes import main
+
+    executable = tmp_path / "current" / "Bitty-Note.exe"
+    executable.parent.mkdir()
+    if kind in {"portable", "installed"}:
+        executable.with_name("sq.version").touch()
+        (tmp_path / "Update.exe").touch()
+    if kind == "portable":
+        (tmp_path / ".portable").touch()
+    config = tmp_path / "config.json"
+    ConfigStore(config, tmp_path / "notes").update(autostart=True, auto_update=True)
+    monkeypatch.setattr(main.sys, "executable", str(executable))
+    monkeypatch.setattr(main.sys, "frozen", kind != "source", raising=False)
+    monkeypatch.setattr(main, "is_store_package", lambda: kind == "store")
+    monkeypatch.setattr(main, "local_config_path", lambda: config)
+    monkeypatch.setattr(main, "documents_directory", lambda: tmp_path)
+    monkeypatch.setattr(main, "_single_instance", lambda: (None, None))
+    monkeypatch.setattr(main, "_configure_logging", lambda: None)
+    monkeypatch.setattr(main, "set_language", lambda language: None)
+    startup, updater = Mock(), Mock()
+    monkeypatch.setattr(main, "set_autostart", startup)
+    monkeypatch.setattr(main.velopack, "App", lambda: updater)
+    monkeypatch.setattr(main, "_visible_window_bounds", Mock(side_effect=RuntimeError("end probe")))
+    with pytest.raises(RuntimeError, match="end probe"):
+        main.main()
+    if refresh:
+        startup.assert_called_once_with(True)
+    else:
+        startup.assert_not_called()
+    if kind != "store":
+        updater.set_auto_apply_on_startup.assert_called_once_with(apply)
+    else:
+        updater.set_auto_apply_on_startup.assert_not_called()
+
+
+def test_hidden_manager_can_restore_without_show_and_times_out_on_failure(tmp_path):
+    store = ConfigStore(tmp_path / "config.json", tmp_path / "notes")
+    for ready in (True, False):
+        window = Window()
+        bridge = DesktopBridge(store)
+        failed, loaded = threading.Event(), threading.Event()
+        timer = _show_window_when_ready(
+            window, bridge, failed.set, 30, on_ready=loaded.set, reveal_window=False
+        )
+        try:
+            if ready:
+                bridge.window_ready()
+            timer.function()
+            assert loaded.is_set() == ready
+            if not ready:
+                assert failed.wait(1)
+            assert failed.is_set() != ready
+            assert window.shown == 0
+        finally:
+            timer.cancel()

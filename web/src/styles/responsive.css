@@ -1,0 +1,58 @@
+@media (max-width: 360px) {
+  .title-bar {
+    grid-template-columns: 110px 1fr 110px;
+  }
+
+  .home-page, .archive-page, .settings-page {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .editor-host {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .format-toolbar {
+    gap: 2px;
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .format-toolbar button {
+    width: 29px;
+  }
+
+  .settings-heading {
+    align-items: flex-start;
+  }
+
+  .settings-actions {
+    gap: 4px;
+  }
+}
+
+@media (hover: none) {
+  .note-card {
+    grid-template-columns: minmax(0, 1fr) 102px;
+  }
+
+  .note-actions {
+    opacity: 1;
+  }
+
+  .archived-note-card {
+    grid-template-columns: minmax(0, 1fr) 80px;
+  }
+
+  .archived-note-actions {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+  }
+}

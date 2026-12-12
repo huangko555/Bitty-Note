@@ -1,0 +1,277 @@
+.note-window-menu {
+  --menu-surface: var(--surface);
+  --menu-close: #ad403d;
+  --menu-hover: rgb(40 37 26 / 6%);
+  --menu-pressed: rgb(40 37 26 / 10%);
+  --menu-line: color-mix(in srgb, var(--ink) 12%, transparent);
+  --command-height: 34px;
+  --note-height: 32px;
+  position: absolute;
+  z-index: 20;
+  top: 42px;
+  right: 8px;
+  width: min(288px, calc(100% - 16px));
+  max-height: calc(100% - 50px);
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--menu-line);
+  border-radius: var(--radius-card);
+  background: var(--menu-surface);
+  box-shadow: 0 8px 24px rgb(35 31 22 / 12%), 0 2px 5px rgb(35 31 22 / 5%);
+  color: var(--ink);
+  font: 14px/1.4 "Bitty UI", sans-serif;
+}
+
+.note-window-menu-colors {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  place-items: center;
+  flex: none;
+  padding: 9px 3px 12px;
+}
+
+.note-background-option {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(23px, calc(100% - 7px));
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #23252b;
+  background: var(--note-swatch);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+  cursor: pointer;
+}
+
+.note-background-option[data-background="default"] {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+/* The hit target extends into the space between the swatches. */
+.note-background-option::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+}
+
+.note-background-option:hover::after {
+  border-color: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+
+.note-background-option[aria-checked="true"]::after {
+  border-color: color-mix(in srgb, var(--ink) 75%, transparent);
+}
+
+.note-window-menu .note-background-option:focus-visible {
+  outline: 2px solid var(--editor-blue);
+  outline-offset: 2px;
+}
+
+.note-background-option .lucide-icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+  opacity: 0;
+}
+
+.note-background-option[aria-checked="true"] .lucide-icon {
+  opacity: 1;
+}
+
+.note-window-menu-actions {
+  display: grid;
+  flex: none;
+}
+
+.note-window-menu :where(.note-window-menu-actions, .note-window-menu-note-section) button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 10px;
+  gap: 10px;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+}
+
+.note-window-menu-actions > button, .note-window-menu-view-all {
+  height: var(--command-height);
+  flex: none;
+}
+
+.note-window-menu .note-window-menu-actions > button:hover,
+.note-window-menu .note-window-menu-note-heading button:hover,
+.note-window-menu .note-window-menu-view-all:hover,
+.quick-note-row:is(:hover, :focus-within) {
+  background: var(--menu-hover);
+}
+
+.note-window-menu :where(.note-window-menu-actions, .note-window-menu-note-section) button:active {
+  background: var(--menu-pressed);
+}
+
+.note-window-menu-actions .lucide-icon, .note-window-menu-view-all .lucide-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.note-window-menu-actions kbd {
+  margin-left: auto;
+  font: 12px "Bitty UI", sans-serif;
+  color: var(--muted);
+}
+
+.note-window-menu .note-window-menu-actions [data-action="close-note"] {
+  color: var(--menu-close);
+}
+
+.note-window-menu .note-window-menu-actions [data-action="close-note"]:hover {
+  background: color-mix(in srgb, var(--menu-close) 9%, transparent);
+}
+
+.note-window-menu-separator {
+  flex: none;
+  height: 1px;
+  margin: 4px 10px;
+  background: var(--menu-line);
+}
+
+.note-window-menu-note-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.note-window-menu-note-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--command-height);
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note-window-menu .note-window-menu-note-heading button {
+  height: 26px;
+  gap: 4px;
+  color: var(--ink);
+}
+
+.note-window-menu-note-heading .lucide-icon, .quick-note-separate .lucide-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.note-window-menu-note-list {
+  overflow: hidden auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.quick-note-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  height: var(--note-height);
+  border-radius: 8px;
+}
+
+.note-window-menu-note-item {
+  min-width: 0;
+  text-align: left;
+}
+
+.note-window-menu-note-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-window-menu-note-color, .note-window-menu-note-pin {
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+  color: var(--muted);
+}
+
+.note-window-menu-note-pin[data-note-background] {
+  color: var(--note-accent);
+}
+
+.note-window-menu-note-pin .lucide-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.note-window-menu-note-color::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+
+.note-window-menu-note-color[data-note-background]::after {
+  background: var(--note-swatch);
+  border-color: rgb(0 0 0 / 9%);
+}
+
+.note-window-menu .quick-note-row .quick-note-separate {
+  justify-content: center;
+  color: var(--muted);
+  padding: 0;
+  transition: color .12s ease, background-color .12s ease;
+}
+
+@media (hover: hover) {
+  .quick-note-row:not(:hover, :focus-within) .quick-note-separate {
+    opacity: 0;
+  }
+}
+
+.note-window-menu .quick-note-row .quick-note-separate:hover {
+  color: var(--ink);
+  background: var(--menu-pressed);
+}
+
+.note-window-menu-note-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 5px 10px;
+}
+
+@media (max-height: 450px) {
+  .note-window-menu {
+    --command-height: 28px;
+    --note-height: 26px;
+    padding-block: 4px;
+    font-size: 13px;
+  }
+
+  .note-window-menu-colors {
+    padding: 5px 5px 6px;
+  }
+
+  .note-window-menu-separator {
+    margin-block: 2px;
+  }
+}
+
+/* A 300 × 380 window at 125% zoom still fits three complete quick-open rows. */
+@media (max-height: 340px) {
+  .note-window-menu {
+    --command-height: 26px;
+    --note-height: 25px;
+  }
+}

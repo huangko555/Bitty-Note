@@ -20,11 +20,9 @@ const bootstrap: BootstrapData = {
     window_width: 350,
     window_height: 530,
     note_window_sizes: {},
-    last_note: null,
     editor_font: "DengXian",
     editor_font_size: 14,
     heading_divider: true,
-    heading_list_highlight: true,
     editor_highlight_color: "#456FC4",
     text_highlight_color: "green",
     auto_update: false,
@@ -72,7 +70,6 @@ describe("available update interaction", () => {
     const api = {
       bootstrap: vi.fn().mockResolvedValue(bootstrap),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       checkUpdate: vi.fn().mockResolvedValue(bootstrap.update_state),
       installUpdate,
     } as unknown as DesktopApi;
@@ -113,7 +110,6 @@ describe("available update interaction", () => {
     const api = {
       bootstrap: vi.fn().mockResolvedValue(storeBootstrap),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       checkUpdate: vi.fn().mockResolvedValue(storeBootstrap.update_state),
       installUpdate,
     } as unknown as DesktopApi;
@@ -148,7 +144,6 @@ describe("available update interaction", () => {
     const api = {
       bootstrap: vi.fn().mockResolvedValue(homeBootstrap),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       listNotes: vi.fn().mockResolvedValue([note]),
       checkUpdate: vi.fn().mockResolvedValue(homeBootstrap.update_state),
       archiveNote,

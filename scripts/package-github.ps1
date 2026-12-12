@@ -19,29 +19,31 @@ if ($LASTEXITCODE -ne 0) {
     throw "Unable to restore the Velopack build tool: $LASTEXITCODE"
 }
 
-dotnet tool run vpk pack `
+. (Join-Path $PSScriptRoot 'release-artifacts.ps1')
+$outputDirectory = New-PackageStagingDirectory
+# Use the pinned CLI. Its own update check can delay offline packaging.
+dotnet tool run vpk -- pack --skip-updates true `
     --packId 'BittyNote' `
     --packVersion $version `
     --packDir $packDirectory `
     --mainExe 'Bitty-Note.exe' `
     --packTitle 'Bitty Note' `
     --icon 'assets\app-icon.ico' `
-    --outputDir 'release\github'
+    --outputDir $outputDirectory
 if ($LASTEXITCODE -ne 0) {
     throw "Velopack packaging failed with exit code $LASTEXITCODE"
 }
 
-$outputDirectory = Join-Path $projectRoot 'release\github'
 $generatedInstaller = Join-Path $outputDirectory 'BittyNote-win-Setup.exe'
 $versionedInstaller = Join-Path $outputDirectory "BittyNote-$version-win-Setup.exe"
 if (-not (Test-Path -LiteralPath $generatedInstaller)) {
     throw "Velopack installer is missing: $generatedInstaller"
 }
-Move-Item -LiteralPath $generatedInstaller -Destination $versionedInstaller -Force
+Move-Item -LiteralPath $generatedInstaller -Destination $versionedInstaller
 
 $assetsPath = Join-Path $outputDirectory 'assets.win.json'
 if (Test-Path -LiteralPath $assetsPath) {
-    $assets = Get-Content -Raw -LiteralPath $assetsPath | ConvertFrom-Json
+    $assets = Get-Content -Encoding UTF8 -Raw -LiteralPath $assetsPath | ConvertFrom-Json
     foreach ($asset in $assets) {
         if ($asset.Type -eq 'Installer') {
             $asset.RelativeFileName = Split-Path -Leaf $versionedInstaller
@@ -52,4 +54,6 @@ if (Test-Path -LiteralPath $assetsPath) {
     [IO.File]::WriteAllText($assetsPath, $assetsJson, $utf8NoBom)
 }
 
-Write-Host "GitHub release completed: $versionedInstaller"
+Assert-GitHubArtifacts -Directory $outputDirectory -Version $version
+$current = Complete-LocalPackage -Channel github -Staging $outputDirectory
+Write-Host "GitHub package completed: $(Join-Path $current (Split-Path -Leaf $versionedInstaller))"

@@ -29,7 +29,7 @@ def test_render_preserves_other_properties_and_replaces_background() -> None:
     rendered = render_note_document(document, "新正文", "sky")
 
     assert rendered == (
-        "---\ntitle: 示例\nbitty-background: sky\ntags: [one]\n---\n\n新正文"
+        "---\ntitle: 示例\nbitty-background: sky # old\ntags: [one]\n---\n\n新正文"
     )
 
 

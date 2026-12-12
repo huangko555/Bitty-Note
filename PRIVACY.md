@@ -1,20 +1,20 @@
 # Privacy Policy
 
-Last updated: September 14, 2026
+Last updated December 12, 2026
 
-Bitty-Note is a local-first desktop application. It does not require an account and does not include analytics, advertising, telemetry, or crash-reporting services.
+Bitty Note is a local-first desktop application. It does not require an account and does not include analytics, advertising, telemetry, or crash-reporting services.
 
 ## Data stored on your device
 
-- Notes are stored as Markdown files in the folder selected by the user.
-- Archived notes are stored in the `归档` subfolder.
-- Application preferences, including the selected storage folder, language, window state, editor settings, and update state, are stored locally.
+- Each note is a Markdown file in your chosen folder. Archiving moves it into the `Archive` subfolder. You can import files from the legacy `归档` folder in the archive view.
+- Preferences include the folder path, language, editor and startup settings, update status, note names, window positions, pinned notes and reading positions. They are stored under `%LOCALAPPDATA%\DesktopNotes` in `config.json` and a recovery copy (`config.json.bak`). If the configuration becomes unreadable, a damaged copy may be retained for recovery.
+- On first launch you can choose whether the app starts with Windows. You can change your choice later in Settings.
 
-Bitty-Note does not upload note contents or application preferences.
+Bitty Note does not upload your notes or preferences. A folder synced by another service is subject to that service's settings. If you choose to give a third-party agent access to your files, its permissions and privacy practices apply.
 
 ## Network access
 
-When automatic updates are enabled, Velopack-packaged releases contact GitHub at most once every 24 hours to check public Bitty-Note release metadata and silently download an available update. A manual check also contacts GitHub. The update is installed the next time the app starts, after Windows has remained locked for two minutes, or after every Bitty-Note window has remained minimized or hidden for 30 minutes. Automatic installation waits until every open note has finished saving. Users can disable automatic updates in Settings and check or install updates manually instead.
+Microsoft Store installations receive updates through the Store. With automatic updates enabled, Velopack releases check GitHub for public release information at most once every 24 hours, including failed attempts, and can download an update in the background. A manual check also contacts GitHub. The update is installed the next time the app starts, after Windows has remained locked for two minutes, or after every Bitty Note window has remained minimized or hidden for 30 minutes. Automatic installation waits until every open note has finished saving. Users can disable automatic updates in Settings and check or install updates manually instead.
 
 Opening the GitHub button launches the project page in the user's default browser. GitHub may receive ordinary connection information such as the user's IP address and browser or client metadata. This information is handled under [GitHub's Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
@@ -28,21 +28,21 @@ Material changes to this policy will be recorded in this file. Questions may be 
 
 # 隐私政策
 
-最后更新：2026 年 9 月 14 日
+最后更新于 2026 年 12 月 12 日
 
-Bitty-Note 是一款本地优先的桌面应用，不要求登录账户，也不包含数据分析、广告、遥测或崩溃上报服务。
+小记（Bitty Note）是一款本地优先的桌面应用，不要求登录账户，也不包含数据分析、广告、遥测或崩溃上报服务。
 
 ## 保存在设备上的数据
 
-- 记录以 Markdown 文件保存在用户选择的文件夹中。
-- 归档记录保存在 `归档` 子文件夹中。
-- 存储文件夹、语言、窗口状态、编辑器设置和更新状态等应用偏好保存在本地。
+- 每张便签都是用户所选文件夹中的 Markdown 文件。归档时，文件移入 `Archive` 子文件夹。旧版 `归档` 文件夹里的便签可从归档页手动导入。
+- 保存位置、语言、编辑偏好、启动和更新设置、便签名称、窗口位置、置顶顺序和阅读位置等信息写入 `%LOCALAPPDATA%\DesktopNotes` 下的 `config.json` 及恢复副本 `config.json.bak`。配置文件损坏时，可能会另存损坏的文件以备恢复。
+- 首次启动时可以选择是否随 Windows 启动，之后也可在设置中更改。
 
-Bitty-Note 不会上传记录内容或应用偏好。
+小记不会上传便签或应用偏好。如果保存目录由其他服务同步，同步行为由该服务的设置决定。你主动允许第三方 Agent 访问文件时，其操作受所授权限及其隐私政策约束。
 
 ## 网络访问
 
-启用自动更新后，使用 Velopack 打包的版本最多每 24 小时访问一次 GitHub，以查询 Bitty-Note 的公开版本信息，并静默下载可用更新；手动检查更新也会访问 GitHub。应用下次启动、Windows 锁屏满 2 分钟，或全部 Bitty Note 窗口最小化或隐藏满 30 分钟后，更新会自动安装；安装前会等待所有已打开便签保存完成。用户可以在设置中关闭自动更新，改为手动检查和安装。
+Microsoft Store 安装的版本由商店负责更新。使用 Velopack 打包的版本启用自动更新后，最多每 24 小时自动检查一次 GitHub 上的公开版本信息，失败的尝试也计入间隔。应用可在后台下载更新。手动检查也会访问 GitHub。应用下次启动、Windows 锁屏满 2 分钟，或全部 Bitty Note 窗口最小化或隐藏满 30 分钟后，应用会在所有已打开便签保存完成后自动安装更新。用户可以在设置中关闭自动更新，改为手动检查和安装。
 
 点击 GitHub 按钮会使用默认浏览器打开项目主页。GitHub 可能接收到 IP 地址以及浏览器或客户端信息等常规连接数据，这些信息由 [GitHub 隐私声明](https://docs.github.com/zh/site-policy/privacy-policies/github-general-privacy-statement)约束。
 

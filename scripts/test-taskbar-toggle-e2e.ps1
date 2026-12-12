@@ -1,11 +1,13 @@
 param(
     [string]$ExecutablePath = '',
-    [string]$ResultPath = ''
+    [string]$ResultPath = '',
+    [switch]$AllowPointer
 )
 
 $ErrorActionPreference = 'Stop'
 
 trap {
+    [Console]::Error.WriteLine($_.Exception.Message)
     if ($ResultPath) {
         @{ ok = $false; error = $_.Exception.Message } |
             ConvertTo-Json -Compress |
@@ -28,23 +30,67 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class NativeTaskbarToggleTest {
-    [StructLayout(LayoutKind.Sequential)]
-    public struct POINT { public int X, Y; }
-
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindow(string className, string windowName);
 
     [DllImport("user32.dll")]
-    public static extern bool GetCursorPos(out POINT point);
-
-    [DllImport("user32.dll")]
-    public static extern bool SetCursorPos(int x, int y);
-
-    [DllImport("user32.dll")]
-    public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
-
-    [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(Point point);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsChild(IntPtr parent, IntPtr child);
+
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out Point point);
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll")]
+    static extern short GetAsyncKeyState(int key);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput {
+        public int X, Y;
+        public uint Data, Flags, Time;
+        public UIntPtr Extra;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input {
+        public uint Type;
+        public MouseInput Mouse;
+    }
+
+    [DllImport("user32.dll", SetLastError=true)]
+    static extern uint SendInput(uint count, Input[] inputs, int size);
+
+    static Input Move(Point position) {
+        // Absolute coordinates across all monitors, including negative origins.
+        return new Input { Mouse = new MouseInput {
+            X = (int)((position.X - GetSystemMetrics(76) + 0.5) * 65536 / GetSystemMetrics(78)),
+            Y = (int)((position.Y - GetSystemMetrics(77) + 0.5) * 65536 / GetSystemMetrics(79)),
+            Flags = 0xC001
+        }};
+    }
+
+    public static void ClickAndReturn(Point position) {
+        Point original;
+        if (!GetCursorPos(out original)) throw new InvalidOperationException("Cannot read pointer position.");
+        foreach (int key in new[] { 1, 2, 4, 16, 17, 18, 91, 92 }) {
+            if (GetAsyncKeyState(key) < 0) throw new InvalidOperationException("Pointer or modifier in use.");
+        }
+        var input = new[] { Move(position), new Input { Mouse = new MouseInput { Flags = 2 } },
+            new Input { Mouse = new MouseInput { Flags = 4 } }, Move(original) };
+        if (SendInput(4, input, Marshal.SizeOf(typeof(Input))) != 4)
+            throw new InvalidOperationException("Windows rejected the taskbar input.");
+    }
 
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr hWnd);
@@ -57,60 +103,59 @@ public static class NativeTaskbarToggleTest {
 function Invoke-TaskbarButton {
     param([System.Windows.Automation.AutomationElement]$Button)
 
-    $bounds = $Button.Current.BoundingRectangle
-    $x = [int]($bounds.Left + ($bounds.Width / 2))
-    $y = [int]($bounds.Top + ($bounds.Height / 2))
-    [NativeTaskbarToggleTest]::SetCursorPos($x, $y) | Out-Null
-    [NativeTaskbarToggleTest]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-    [NativeTaskbarToggleTest]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    $pattern = $null
+    if ($Button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
+        $pattern.Invoke()
+    } else {
+        # Windows 11 may expose only ScrollItem rather than Invoke.
+        if (!$AllowPointer) { throw 'No Invoke pattern. Use -AllowPointer on an idle test desktop.' }
+        $bounds = $Button.Current.BoundingRectangle
+        $point = [NativeTaskbarToggleTest+Point]::new()
+        $point.X = [int]($bounds.Left + $bounds.Width / 2)
+        $point.Y = [int]($bounds.Top + $bounds.Height / 2)
+        $target = [NativeTaskbarToggleTest]::WindowFromPoint($point)
+        # The shell may report the entire XAML pane from FromPoint(). Require
+        # exactly one visible button at the chosen location and match the
+        # test-only app ID immediately before each input.
+        $hits = @($taskbar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition) |
+            Where-Object {
+                !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Contains($point.X, $point.Y)
+            })
+        if ($hits.Count -ne 1 -or $hits[0].Current.AutomationId -notlike "*$($fixture.AppId)*" -or
+            ($target -ne $taskbarHandle -and ![NativeTaskbarToggleTest]::IsChild($taskbarHandle, $target))) {
+            throw 'Cannot verify the isolated taskbar button at its current location.'
+        }
+        [NativeTaskbarToggleTest]::ClickAndReturn($point)
+    }
     Start-Sleep -Milliseconds 700
 }
 
 $process = $null
-$cursor = New-Object NativeTaskbarToggleTest+POINT
-[NativeTaskbarToggleTest]::GetCursorPos([ref]$cursor) | Out-Null
-$originalLocalAppData = $env:LOCALAPPDATA
-$testDataRoot = Join-Path $projectRoot '.desktop-notes-dev'
-$testProfile = Join-Path $testDataRoot "taskbar-e2e-$PID-$([Guid]::NewGuid().ToString('N'))"
-New-Item -ItemType Directory -Path $testProfile -Force | Out-Null
-$env:LOCALAPPDATA = $testProfile
-
+. (Join-Path $PSScriptRoot 'native-test.ps1')
+$fixture = New-BittyFixture -RestoreNote -UniqueTitle
+$previousDpi = [NativeTaskbarToggleTest]::SetThreadDpiAwarenessContext([IntPtr](-4))
 try {
-    $process = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path -Parent $exePath) -PassThru
-    $windowDeadline = [DateTime]::UtcNow.AddSeconds(15)
-    do {
-        Start-Sleep -Milliseconds 100
-        $process.Refresh()
-    } while (-not $process.HasExited -and $process.MainWindowHandle -eq 0 -and [DateTime]::UtcNow -lt $windowDeadline)
-
-    if ($process.HasExited) { throw "The app exited during startup: $($process.ExitCode)" }
-    if ($process.MainWindowHandle -eq 0) { throw 'The app did not create a window within 15 seconds.' }
-    $handle = [IntPtr]$process.MainWindowHandle
+    $process = Start-Process -FilePath $exePath -WorkingDirectory (Split-Path -Parent $exePath) -WindowStyle Hidden -PassThru
+    $handle = Wait-BittyWindow $process $fixture
 
     $taskbarHandle = [NativeTaskbarToggleTest]::FindWindow('Shell_TrayWnd', $null)
     $taskbar = [System.Windows.Automation.AutomationElement]::FromHandle($taskbarHandle)
     $buttonDeadline = [DateTime]::UtcNow.AddSeconds(8)
     $taskbarButton = $null
+    $buttonCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [System.Windows.Automation.ControlType]::Button
+    )
     do {
-        $buttons = $taskbar.FindAll(
-            [System.Windows.Automation.TreeScope]::Descendants,
-            [System.Windows.Automation.PropertyCondition]::new(
-                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-                [System.Windows.Automation.ControlType]::Button
-            )
-        )
+        $buttons = $taskbar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttonCondition)
         $taskbarButton = @($buttons | Where-Object {
-            $_.Current.AutomationId -eq 'Appid: velopack.BittyNote' -or
-            $_.Current.Name -like '*Bitty*' -or
-            $_.Current.Name -like '*小记*'
+            $_.Current.Name -like "*$($fixture.Title)*" -or $_.Current.AutomationId -like "*$($fixture.AppId)*"
         })[0]
         if ($null -eq $taskbarButton) { Start-Sleep -Milliseconds 100 }
     } while ($null -eq $taskbarButton -and [DateTime]::UtcNow -lt $buttonDeadline)
     if ($null -eq $taskbarButton) {
-        $taskbarButtons = @($buttons | ForEach-Object {
-            "[$($_.Current.AutomationId)] $($_.Current.Name)"
-        }) -join '; '
-        throw "The Bitty taskbar button was not found. Buttons: $taskbarButtons"
+        throw 'No dedicated taskbar button matched this test instance. No other button was activated.'
     }
 
     if ([NativeTaskbarToggleTest]::GetForegroundWindow() -ne $handle) {
@@ -139,16 +184,8 @@ try {
     }
 }
 finally {
-    $env:LOCALAPPDATA = $originalLocalAppData
-    [NativeTaskbarToggleTest]::SetCursorPos($cursor.X, $cursor.Y) | Out-Null
-    if ($null -ne $process -and -not $process.HasExited) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-    }
-    $resolvedTestRoot = [IO.Path]::GetFullPath($testDataRoot).TrimEnd('\') + '\'
-    $resolvedProfile = [IO.Path]::GetFullPath($testProfile)
-    if ($resolvedProfile.StartsWith($resolvedTestRoot, [StringComparison]::OrdinalIgnoreCase)) {
-        Remove-Item -LiteralPath $resolvedProfile -Recurse -Force -ErrorAction SilentlyContinue
-    }
+    if ($previousDpi -ne [IntPtr]::Zero) { [void][NativeTaskbarToggleTest]::SetThreadDpiAwarenessContext($previousDpi) }
+    Close-BittyFixture $fixture $process
 }
 
 if ($ResultPath) {

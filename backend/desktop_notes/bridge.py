@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ import webview
 
 from . import __version__
 from .config import (
+    LANGUAGE_PREFERENCES,
     ConfigStore,
     validate_editor_highlight_color,
     validate_editor_preferences,
@@ -17,7 +19,7 @@ from .config import (
 from .errors import UserVisibleError
 from .fonts import list_system_fonts
 from .i18n import set_language as set_backend_language, text
-from .models import NoteSummary
+from .models import NoteSummary, OpenedNote
 from .platform_windows import (
     is_window_topmost,
     open_directory,
@@ -53,8 +55,12 @@ class DesktopBridge:
         self.session_id = session_id
         self.window_role = window_role
         self.initial_note = initial_note
-        self._repository = NotesRepository(Path(config_store.config.save_dir))
+        self._repository = coordinator.repository if coordinator else NotesRepository(
+            Path(config_store.config.save_dir),
+        )
         self._storage = StorageManager(config_store, send_file_to_trash)
+        self._config_recovered = config_store.recovered
+        self._startup_names: list[str] | None = None
         self._updates = update_service or UpdateService(config_store)
         self._window: webview.Window | None = None
         self._window_interaction = None
@@ -142,17 +148,22 @@ class DesktopBridge:
                     self.session_id, opened_note.name
                 ):
                     raise UserVisibleError(text("This note is already open.", "此便签已在其他窗口打开。"))
-                initial_note_data = opened_note.to_dict()
+                initial_note_data = self._opened(opened_note)
                 notes = []
             else:
                 notes = self._ordered_notes()
+                self._startup_names = [note.name for note in notes]
                 if self.coordinator is not None:
                     self.coordinator.reconcile_saved_sizes([note.name for note in notes])
-            config = self.config_store.config.to_dict()
+            preferences = self.config_store.config
+            config = preferences.to_dict()
+            config.update(language=preferences.effective_language, language_preference=preferences.language)
             config["always_on_top"] = self._always_on_top
             return {
                 "config": config,
-                "notes": [self._note_summary_dict(note) for note in notes],
+                "notes": self._summaries(notes),
+                "focus_editor": bool(self.coordinator and self.coordinator.take_editor_focus(self.session_id)),
+                "config_recovered": self._config_recovered,
                 "system_fonts": list_system_fonts(),
                 "app_version": __version__,
                 "update_state": self._updates.state(),
@@ -162,14 +173,48 @@ class DesktopBridge:
                 "initial_note_data": initial_note_data,
             }
 
+    def _opened(self, note: OpenedNote) -> dict[str, Any]:
+        return {
+            **note.to_dict(),
+            "reading_position": self.config_store.config.reading_positions.get(note.name, 0),
+        }
+
+    def _notify_preferences(self) -> None:
+        if self.coordinator:
+            self.coordinator.notify_preferences(self.session_id)
+
+    def set_appearance(self, theme: str, compact_list: bool) -> None:
+        if theme not in ("light", "dark", "system") or not isinstance(compact_list, bool):
+            raise ValueError("Unsupported appearance")
+        self.config_store.update(theme=theme, compact_list=compact_list)
+        self._notify_preferences()
+
+    def set_reading_position(self, name: str, offset: int) -> None:
+        if self.initial_note != name or type(offset) is not int or not 0 <= offset < 2**31:
+            return
+
+        def update(config):
+            positions = dict(config.reading_positions)
+            positions.pop(name, None)
+            if offset:
+                positions[name] = offset
+            return {"reading_positions": dict(list(positions.items())[-250:])}
+
+        self.config_store.modify(update)
+
     def set_language(self, language: str) -> dict[str, str]:
-        normalized = set_backend_language(language)
-        self.config_store.update(language=normalized)
+        preference = language if language in LANGUAGE_PREFERENCES else "system"
+        updated = self.config_store.update(language=preference)
+        resolved = set_backend_language(updated.effective_language)
+        self._notify_preferences()
         if self.coordinator is not None:
             self.coordinator.refresh_titles()
         else:
             self._require_window().set_title(text("Bitty", "小记"))
-        return {"language": normalized}
+        return {"language": resolved}
+
+    def get_update_state(self) -> dict[str, str | bool | None]:
+        return self._updates.state()
 
     def check_update(self, force: bool = False) -> dict[str, str | bool | None]:
         return self._updates.check(force)
@@ -199,7 +244,46 @@ class DesktopBridge:
         notes = self._ordered_notes()
         if self.coordinator is not None:
             self.coordinator.reconcile_saved_sizes([note.name for note in notes])
-        return [self._note_summary_dict(note) for note in notes]
+        return self._summaries(notes)
+
+    def list_quick_notes(self, current: str) -> list[dict[str, Any]]:
+        return self._summaries(self._ordered_notes(exclude=current, limit=5))
+
+    def open_archived_note(self, name: str) -> dict[str, Any]:
+        return self._repository.open_archived_note(name).to_dict()
+
+    def _switch(
+        self, current: str, action: Callable[[], OpenedNote],
+    ) -> dict[str, Any] | None:
+        if self.window_role != "note" or current != self.initial_note:
+            raise UserVisibleError(text("The active note changed.", "当前便签已切换。"))
+        with self._lock:
+            if self.coordinator:
+                opened = self.coordinator.switch_note(self.session_id, current, action)
+            else:
+                opened = action()
+                self.initial_note = opened.name
+            return self._opened(opened) if opened else None
+
+    def switch_note(self, current: str, target: str) -> dict[str, Any] | None:
+        return self._switch(current, lambda: self._repository.open_note(target))
+
+    def save_as_note(self, current: str, name: str, revision: str) -> dict[str, Any] | None:
+        return self._switch(current, lambda: self._repository.duplicate_note(current, name, revision))
+
+    def save_draft_copy(
+        self, current: str, name: str, content: str, has_bom: bool, newline: str,
+        background: str, header: str,
+    ) -> dict[str, Any] | None:
+        return self._switch(current, lambda: self._repository.copy_draft(
+            name, content, has_bom, newline, background, header,
+        ))
+
+    def legacy_archive_count(self) -> int:
+        return len(self._repository.legacy_notes())
+
+    def import_legacy_archive(self) -> None:
+        self._repository.import_legacy_archive()
 
     def list_archived_notes(self) -> list[dict[str, Any]]:
         return [note.to_dict() for note in self._repository.list_archived_notes()]
@@ -220,8 +304,10 @@ class DesktopBridge:
                 requested_name,
                 lambda: self._repository.rename_note(name, requested_name),
             )
-        self._replace_pinned_note(name, renamed.name)
-        return renamed.to_dict()
+        if self.initial_note == name:
+            self.initial_note = renamed.name
+        self._adjust_note_settings(name, renamed.name)
+        return self._opened(renamed)
 
     def acquire_note(self, name: str) -> dict[str, bool]:
         self._repository.open_note(name)
@@ -232,11 +318,11 @@ class DesktopBridge:
         )
         return {"available": available}
 
-    def open_note_window(self, name: str) -> dict[str, str]:
+    def open_note_window(self, name: str, focus_editor: bool = False) -> dict[str, str]:
         self._repository.open_note(name)
         if self.coordinator is None:
             raise RuntimeError("Multiple windows are not configured")
-        return self.coordinator.open_auxiliary(name, self.session_id)
+        return self.coordinator.open_auxiliary(name, self.session_id, focus_editor=focus_editor)
 
     def show_main_window(self) -> None:
         if self.coordinator is None:
@@ -250,7 +336,7 @@ class DesktopBridge:
         return self.coordinator.request_note_rename(name)
 
     def open_note(self, name: str) -> dict[str, Any]:
-        return self._repository.open_note(name).to_dict()
+        return self._opened(self._repository.open_note(name))
 
     def save_note(
         self,
@@ -279,6 +365,7 @@ class DesktopBridge:
         has_bom: bool,
         newline: str,
         background: str,
+        header: str = "",
     ) -> dict[str, Any]:
         return self._repository.recreate_note(
             name,
@@ -286,16 +373,19 @@ class DesktopBridge:
             has_bom=has_bom,
             newline=newline,
             background=background,
+            header=header,
         ).to_dict()
 
     def archive_note(self, name: str) -> dict[str, str]:
+        if self.window_role == "note":
+            raise UserVisibleError(text("Archive notes from Home.", "请在主页归档便签。"))
         if self.coordinator is None:
             archived_name = self._repository.archive_note(name)
         else:
             archived_name = self.coordinator.run_note_action(
                 self.session_id, name, lambda: self._repository.archive_note(name),
             )
-        self._remove_pinned_note(name)
+        self._adjust_note_settings(name)
         return {"archived_name": archived_name}
 
     def trash_note(self, name: str) -> None:
@@ -305,19 +395,30 @@ class DesktopBridge:
             self.coordinator.run_note_action(
                 self.session_id, name, lambda: self._repository.trash_note(name, send_file_to_trash),
             )
-        self._remove_pinned_note(name)
+        self._adjust_note_settings(name)
 
     def set_note_pinned(self, name: str, pinned: bool) -> dict[str, list[str]]:
         self._repository.open_note(name)
-        pinned_notes = [
-            item
-            for item in self.config_store.config.pinned_notes
-            if item.casefold() != name.casefold()
-        ]
-        if pinned:
-            pinned_notes.insert(0, name)
-        self.config_store.update(pinned_notes=pinned_notes)
-        return {"pinned_notes": pinned_notes}
+        def update(config):
+            others = [n for n in config.pinned_notes if n.casefold() != name.casefold()]
+            return {"pinned_notes": [name, *others] if pinned else others}
+
+        return {"pinned_notes": self.config_store.modify(update).pinned_notes}
+
+    def move_pinned_note(self, name: str, direction: int) -> list[str]:
+        if direction not in (-1, 1):
+            raise ValueError("Invalid direction")
+
+        def update(config):
+            pinned = list(config.pinned_notes)
+            if name in pinned:
+                index = pinned.index(name)
+                other = index + direction
+                if 0 <= other < len(pinned):
+                    pinned[index], pinned[other] = pinned[other], pinned[index]
+            return {"pinned_notes": pinned}
+
+        return self.config_store.modify(update).pinned_notes
 
     def restore_archived_note(self, name: str) -> dict[str, str]:
         return {"restored_name": self._repository.restore_archived_note(name)}
@@ -325,41 +426,33 @@ class DesktopBridge:
     def delete_archived_note(self, name: str) -> None:
         self._repository.delete_archived_note(name, send_file_to_trash)
 
-    def _ordered_notes(self) -> list[NoteSummary]:
-        notes = self._repository.list_notes()
-        pinned_names = {
-            name.casefold() for name in self.config_store.config.pinned_notes
-        }
-        return [
-            note for note in notes if note.name.casefold() in pinned_names
-        ] + [
-            note for note in notes if note.name.casefold() not in pinned_names
-        ]
-
-    def _note_summary_dict(self, note: NoteSummary) -> dict[str, Any]:
-        result = note.to_dict()
-        result["pinned"] = any(
-            name.casefold() == note.name.casefold()
-            for name in self.config_store.config.pinned_notes
+    def _ordered_notes(self, *, exclude: str = "", limit: int | None = None) -> list[NoteSummary]:
+        return self._repository.list_notes(
+            pinned=self.config_store.config.pinned_notes, exclude=exclude, limit=limit,
         )
-        return result
 
-    def _remove_pinned_note(self, name: str) -> None:
-        pinned_notes = [
-            item
-            for item in self.config_store.config.pinned_notes
-            if item.casefold() != name.casefold()
-        ]
-        if pinned_notes != self.config_store.config.pinned_notes:
-            self.config_store.update(pinned_notes=pinned_notes)
+    def _summaries(self, notes: list[NoteSummary]) -> list[dict[str, Any]]:
+        pinned = {name.casefold() for name in self.config_store.config.pinned_notes}
+        return [{**note.to_dict(), "pinned": note.name.casefold() in pinned} for note in notes]
 
-    def _replace_pinned_note(self, old_name: str, new_name: str) -> None:
-        pinned_notes = [
-            new_name if item.casefold() == old_name.casefold() else item
-            for item in self.config_store.config.pinned_notes
-        ]
-        if pinned_notes != self.config_store.config.pinned_notes:
-            self.config_store.update(pinned_notes=pinned_notes)
+    def _adjust_note_settings(self, old: str, new: str | None = None) -> None:
+        def update(config):
+            positions = dict(config.reading_positions)
+            offset = positions.pop(old, None)
+            if new and offset:
+                positions[new] = offset
+            return {
+                "pinned_notes": [
+                    new if name.casefold() == old.casefold() else name
+                    for name in config.pinned_notes if new or name.casefold() != old.casefold()
+                ],
+                "reading_positions": positions,
+            }
+
+        try:
+            self.config_store.modify(update)
+        except OSError:
+            logging.warning("Could not update settings after a note was moved.")
 
     def choose_directory(self) -> str | None:
         window = self._require_window()
@@ -377,29 +470,32 @@ class DesktopBridge:
         note = self._repository.open_note(name)
         open_file(self._repository.root / note.name)
 
-    def migrate_directory(self, path: str) -> dict[str, Any]:
+    def preview_migration(self, path: str) -> dict[str, Any]:
+        if self.coordinator:
+            self.coordinator.ensure_storage_can_move()
+        return self._storage.preview(Path(path))
+
+    def migrate_directory(self, path: str, preview: dict | None = None) -> dict[str, Any]:
         if not path.strip():
             raise UserVisibleError(
                 text("Choose a different storage folder.", "请选择新的保存目录")
             )
         with self._lock:
-            if self.coordinator is not None:
-                self.coordinator.ensure_storage_can_move()
-            result = self._storage.migrate(Path(path))
-            self._repository = NotesRepository(Path(self.config_store.config.save_dir))
+            def move():
+                return self._storage.migrate(Path(path), preview)
+            if self.coordinator:
+                result = self.coordinator.move_storage(move)
+                self._repository = self.coordinator.repository
+            else:
+                result = move()
+                self._repository = NotesRepository(Path(self.config_store.config.save_dir))
             return result.to_dict()
 
     def set_autostart(self, enabled: bool) -> dict[str, bool]:
-        set_autostart(enabled)
-        self.config_store.update(autostart=enabled)
+        if enabled or self.config_store.config.autostart:
+            set_autostart(enabled)
+        self.config_store.update(autostart=enabled, ask_autostart=False)
         return {"enabled": enabled}
-
-    def remember_last_note(self, name: str | None) -> None:
-        if self.window_role != "main":
-            return
-        self.config_store.update(last_note=name)
-        if name is None and self.coordinator is not None:
-            self.coordinator.release_note(self.session_id)
 
     def set_always_on_top(self, enabled: bool) -> dict[str, bool]:
         window = self._require_window()
@@ -432,6 +528,7 @@ class DesktopBridge:
             editor_font=editor_font,
             editor_font_size=editor_font_size,
         )
+        self._notify_preferences()
         return {
             "editor_font": updated.editor_font,
             "editor_font_size": updated.editor_font_size,
@@ -439,24 +536,20 @@ class DesktopBridge:
 
     def set_heading_divider(self, enabled: bool) -> dict[str, bool]:
         self.config_store.update(heading_divider=enabled)
-        return {"enabled": enabled}
-
-    def set_heading_list_highlight(self, enabled: bool) -> dict[str, bool]:
-        self.config_store.update(heading_list_highlight=enabled)
+        self._notify_preferences()
         return {"enabled": enabled}
 
     def set_editor_highlight_color(self, color: str) -> dict[str, str]:
         validate_editor_highlight_color(color)
         normalized = color.upper()
-        self.config_store.update(
-            editor_highlight_color=normalized,
-            heading_list_highlight=True,
-        )
+        self.config_store.update(editor_highlight_color=normalized)
+        self._notify_preferences()
         return {"color": normalized}
 
     def set_text_highlight_color(self, color: str) -> dict[str, str]:
         validate_text_highlight_color(color)
         self.config_store.update(text_highlight_color=color)
+        self._notify_preferences()
         return {"color": color}
 
     def start_window_interaction(self, region: str) -> None:

@@ -43,11 +43,9 @@ const bootstrap: BootstrapData = {
     window_width: 350,
     window_height: 530,
     note_window_sizes: {},
-    last_note: null,
     editor_font: "DengXian",
     editor_font_size: 14,
     heading_divider: true,
-    heading_list_highlight: true,
     editor_highlight_color: "#456FC4",
     text_highlight_color: "green",
     auto_update: true,
@@ -92,10 +90,13 @@ describe("note persistence under asynchronous operations", () => {
     vi.stubGlobal("ResizeObserver", ResizeObserverStub);
     vi.spyOn(window, "setInterval").mockReturnValue(0);
     api = {
-      bootstrap: vi.fn().mockResolvedValue({ ...bootstrap, initial_note_data: { ...note } }),
+      bootstrap: vi.fn().mockResolvedValue({ ...bootstrap, config: { ...bootstrap.config }, initial_note_data: { ...note } }),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
-      listNotes: vi.fn().mockResolvedValue([]),
+      listQuickNotes: vi.fn().mockResolvedValue([]),
+      setReadingPosition: vi.fn().mockResolvedValue(undefined),
+      saveDraftCopy: vi.fn(),
+      saveAsNote: vi.fn(),
+      switchNote: vi.fn(),
       saveNote: vi.fn().mockResolvedValue(saved("revision-2")),
       openNote: vi.fn().mockResolvedValue({ ...note }),
       renameNote: vi.fn(),
@@ -106,7 +107,8 @@ describe("note persistence under asynchronous operations", () => {
       cancelClose: vi.fn().mockResolvedValue(undefined),
     } as unknown as DesktopApi;
     captured.connectApi.mockResolvedValue(api);
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
     await vi.waitFor(() => expect(api.windowReady).toHaveBeenCalled());
   });
 
@@ -118,6 +120,151 @@ describe("note persistence under asynchronous operations", () => {
     vi.unstubAllGlobals();
     document.body.replaceChildren();
     document.documentElement.className = "";
+  });
+
+  function button(selector: string) {
+    return document.querySelector<HTMLButtonElement>(selector)!;
+  }
+
+  it("coalesces scroll pauses and saves the latest reading position only once on blur or close", async () => {
+    const scroller = document.querySelector<HTMLElement>(".editor-host")!;
+    for (const offset of [32, 64, 96]) {
+      scroller.scrollTop = offset;
+      scroller.dispatchEvent(new Event("scroll"));
+      await vi.advanceTimersByTimeAsync(750);
+    }
+    expect(api.setReadingPosition).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(api.setReadingPosition).toHaveBeenCalledWith(note.name, 96);
+    window.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.setReadingPosition).toHaveBeenCalledOnce();
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event("scroll"));
+    window.desktopNotesRequestClose?.();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.setReadingPosition).toHaveBeenCalledTimes(2);
+    expect(api.setReadingPosition).toHaveBeenLastCalledWith(note.name, 0);
+    expect(api.closeWindow).toHaveBeenCalledOnce();
+    expect(api.saveNote).not.toHaveBeenCalled();
+  });
+
+  it("flushes after 2.5 seconds of continuous input and immediately on blur", async () => {
+    for (let i = 0; i < 9; i++) {
+      captured.onChange(`edit ${i}`);
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(api.saveNote).toHaveBeenCalledOnce();
+    expect(vi.mocked(api.saveNote).mock.calls[0]?.[1]).toBe("edit 8");
+    captured.onChange("backgrounded");
+    window.dispatchEvent(new Event("blur"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(api.saveNote).mock.calls[1]?.[1]).toBe("backgrounded");
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.saveNote).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps retry reachable and traps focus after copying a failed save", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    vi.mocked(api.saveNote).mockRejectedValueOnce(new Error("read-only file"));
+    captured.onChange("precious draft");
+    await vi.advanceTimersByTimeAsync(400);
+    const retry = button(".modal-actions .primary");
+    expect(document.activeElement).toBe(retry);
+    retry.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    const copy = button(".modal-actions button");
+    expect(document.activeElement).toBe(copy);
+    copy.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writeText).toHaveBeenCalledWith("precious draft");
+    expect(retry.isConnected).toBe(true);
+    expect(document.querySelector<HTMLElement>("#app")!.inert).toBe(true);
+    retry.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.saveNote).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".modal-panel")).toBeNull();
+    expect(document.querySelector<HTMLElement>("#app")!.inert).toBe(false);
+    window.desktopNotesRequestClose?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.closeWindow).toHaveBeenCalledOnce();
+  });
+
+  it("saves a conflicted draft to another file without writing the external version", async () => {
+    vi.mocked(api.saveNote).mockResolvedValueOnce({ ...saved("other"), status: "conflict", external_content: "agent" });
+    vi.mocked(api.saveDraftCopy).mockResolvedValue({ ...note, name: "other.md", content: "local" });
+    captured.onChange("local");
+    await vi.advanceTimersByTimeAsync(400);
+    button(".modal-actions .primary").click();
+    button('.create-panel [data-action="cancel"]').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(".modal-panel .danger")).toBeTruthy();
+    button(".modal-actions .primary").click();
+    document.querySelector<HTMLInputElement>(".create-panel input")!.value = "other";
+    button('.create-panel [data-action="confirm"]').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.saveDraftCopy).toHaveBeenCalledWith(expect.objectContaining({ name: note.name }), "other", "local");
+    expect(api.saveNote).toHaveBeenCalledOnce();
+    expect(document.querySelector(".window-title-text")?.textContent).toContain("other.md");
+    expect(api.showMainWindow).not.toHaveBeenCalled();
+    expect(api.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("requires a second explicit decision to discard a draft whose file is missing", async () => {
+    vi.mocked(api.saveNote).mockResolvedValueOnce({ ...saved("gone"), status: "missing" });
+    captured.onChange("do not lose me");
+    await vi.advanceTimersByTimeAsync(400);
+    button(".modal-actions button:last-child").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.closeWindow).not.toHaveBeenCalled();
+    button('.modal-actions [data-action="cancel"]').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelectorAll(".modal-actions button")).toHaveLength(4);
+    button(".modal-actions button:last-child").click();
+    button(".modal-actions .danger").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.showMainWindow).toHaveBeenCalledOnce();
+    expect(api.closeWindow).toHaveBeenCalledOnce();
+  });
+
+  it("saves before switching, ignores composing Enter and submits only once", async () => {
+    const pending = deferred<OpenedNote>();
+    vi.mocked(api.saveAsNote).mockReturnValue(pending.promise);
+    captured.onChange("newest");
+    button('[data-action="note-menu"]').click();
+    button('[data-action="save-as"]').click();
+    const field = document.querySelector<HTMLInputElement>(".create-panel input")!;
+    expect(field.value).toBe(note.name.replace(/\.md$/i, ""));
+    field.value = "Next";
+    const enter = (isComposing = false) =>
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing, bubbles: true }));
+    enter(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.saveNote).not.toHaveBeenCalled();
+    enter();
+    enter();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.saveAsNote).toHaveBeenCalledExactlyOnceWith(note.name, "Next", "revision-2");
+    expect(vi.mocked(api.saveNote).mock.calls[0]?.[1]).toBe("newest");
+    pending.resolve({ ...note, content: "newest", name: "Next.md" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(".window-title-text")?.textContent).toContain("Next.md");
+    expect(api.closeWindow).not.toHaveBeenCalled();
+    expect(api.showMainWindow).not.toHaveBeenCalled();
+  });
+
+  it("applies preferences without replacing the editor or losing a pending draft", async () => {
+    captured.onChange("pending");
+    const host = document.querySelector<HTMLElement>(".editor-host")!;
+    host.scrollTop = 42;
+    window.desktopNotesPreferences?.({ theme: "dark", editor_font_size: 18, language: "en" });
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.documentElement.style.getPropertyValue("--editor-font-size")).toBe("18px");
+    expect(host.scrollTop).toBe(42);
+    expect(captured.renders).toBe(1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(vi.mocked(api.saveNote).mock.calls[0]?.[1]).toBe("pending");
   });
 
   it("waits for edits made during a save before closing", async () => {

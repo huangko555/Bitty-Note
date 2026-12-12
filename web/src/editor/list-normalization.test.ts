@@ -2,7 +2,7 @@ import type { Node as ProseMirrorNode } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 
-import { listNormalizationPlugin } from "./list-normalization";
+import { listNormalizationPlugin, normalizeListDocument } from "./list-normalization";
 import { noteSchema } from "./schema";
 
 function item(text: string, blocks: ProseMirrorNode[] = []): ProseMirrorNode {
@@ -17,13 +17,16 @@ function ordered(order: number, ...items: ProseMirrorNode[]): ProseMirrorNode {
 }
 
 function normalizeAfterEdit(doc: ProseMirrorNode): ProseMirrorNode {
-  const state = EditorState.create({
-    doc,
-    selection: TextSelection.create(doc, 3),
-    plugins: [listNormalizationPlugin()],
-  });
-  return state.apply(state.tr.insertText("!", 3)).doc;
+  return normalizeListDocument(doc);
 }
+
+it("leaves the starting number of an imported list alone while typing", () => {
+  const doc = noteSchema.nodes.doc.create(null, ordered(4, item("four")));
+  const state = EditorState.create({
+    doc, selection: TextSelection.create(doc, 3), plugins: [listNormalizationPlugin()],
+  });
+  expect(state.apply(state.tr.insertText("!", 3)).doc.firstChild?.attrs.order).toBe(4);
+});
 
 describe("ordered-list numbering normalization", () => {
   it("merges adjacent ordered lists at the same level", () => {

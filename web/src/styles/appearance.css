@@ -1,0 +1,79 @@
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #222321;
+  --paper-deep: #2c2d29;
+  --surface: #2c2d2b;
+  --surface-hover: #3a3b37;
+  --surface-pressed: #464640;
+  --ink: #f3f1e9;
+  --on-ink: #23231f;
+  --muted: #bcbab2;
+  --line: #dad4bc33;
+  --line-strong: #dad4bc80;
+  --accent: #e4bd65;
+  --accent-deep: #ebc675;
+  --editor-blue: #92b5ff;
+  --text-highlight-red: #8b4246;
+  --text-highlight-yellow: #725916;
+  --text-highlight-green: #356040;
+  --text-highlight-blue: #31588a;
+  --text-highlight-checked: #464745;
+  --control-subtle-hover-bg: rgb(245 239 222 / 9%);
+  --control-subtle-pressed-bg: rgb(245 239 222 / 14%);
+  --shadow: 0 12px 34px rgb(0 0 0 / 30%);
+}
+
+[data-theme="dark"] .app-shell[data-note-background]:not([data-note-background="default"]) {
+  --editor-popover-bg: color-mix(in srgb, var(--note-background) 80%, var(--surface));
+  --editor-selection-bg: color-mix(in srgb, var(--note-background) 65%, var(--note-state-color));
+}
+
+[data-theme="dark"] .note-card[data-note-background]:not([data-note-background="default"]) {
+  --control-hover-bg: var(--surface-hover);
+  --control-pressed-bg: var(--surface-pressed);
+}
+
+[data-theme="dark"] .task-list-item.is-checked > .task-check .task-check-mark {
+  stroke: var(--paper);
+}
+
+[data-theme="dark"] .note-context-menu button.danger:not(.confirm) {
+  color: #ffa39e;
+}
+
+[data-theme="dark"] .overlay-scrollbar-thumb {
+  background-color: #e3ddcd55;
+}
+
+[data-theme="dark"] .empty-create-arrow {
+  filter: invert(1);
+}
+
+[data-theme="dark"] .note-window-menu {
+  --menu-close: #ffa69e;
+  --menu-surface: #303135;
+  --menu-hover: rgb(255 255 255 / 8%);
+  --menu-pressed: rgb(255 255 255 / 13%);
+  box-shadow: 0 7px 24px rgb(0 0 0 / 28%);
+}
+
+[data-theme="dark"] .toast.warning {
+  color: var(--on-ink);
+}
+
+:root:not([data-theme="dark"]) {
+  color-scheme: light;
+}
+
+:root {
+  --focus-ring: color-mix(in srgb, var(--editor-blue) 70%, transparent);
+}
+
+button:focus-visible, [role="button"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+[data-theme="dark"] .toggle-row input:not(:checked)::after {
+  background: var(--muted);
+}

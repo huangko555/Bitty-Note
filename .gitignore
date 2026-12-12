@@ -2,6 +2,10 @@
 /项目过程文件/
 /项目过程文档/
 /本地字体源/
+/AGENTS.md
+/.agents/
+/.codex/
+/.codegraph/
 
 # Local tools and generated outputs
 /.venv/

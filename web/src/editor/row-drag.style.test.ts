@@ -1,8 +1,7 @@
-// @ts-expect-error Node's runtime module is available to Vitest.
-import { readFileSync } from "node:fs";
+import { readStyles } from "../test-support/read-styles";
 import { describe, expect, it } from "vitest";
 
-const styles = readFileSync("web/src/styles.css", "utf8");
+const styles = readStyles();
 
 describe("row drag preview visual contract", () => {
   it("is translucent while dragging and opaque when deletion is armed", () => {

@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 from .config import ConfigStore
 from .errors import UserVisibleError
 from .i18n import text
+from .models import OpenedNote
+from .repository import NotesRepository
 from .platform_windows import focus_window, is_window_on_screen
 from .updates import UpdateRestartState
 
@@ -38,13 +42,24 @@ class WindowCoordinator:
     def __init__(self, config_store: ConfigStore):
         self.config_store = config_store
         self._sessions: dict[str, WindowSession] = {}
+        self._focus_editor: set[str] = set()
         self._note_owners: dict[str, str] = {}
         self._reservations: dict[str, str] = {}
         self._create_auxiliary: AuxiliaryFactory | None = None
         self._lock = threading.RLock()
+        self.repository = self._new_repository()
         self._main_visible = False
         self._main_close_request_pending = False
         self._cascade_index = 0
+
+    def _new_repository(self) -> NotesRepository:
+        # Use one lock for name allocation and the ownership map. A reserved
+        # window must keep its identity even when an external editor removes its file.
+        return NotesRepository(
+            Path(self.config_store.config.save_dir),
+            reserved_names=lambda: self._note_owners.keys() | self._reservations.keys(),
+            lock=self._lock,
+        )
 
     def set_auxiliary_factory(
         self,
@@ -71,6 +86,7 @@ class WindowCoordinator:
     def unregister(self, session_id: str) -> None:
         close_main: WindowSession | None = None
         with self._lock:
+            self._focus_editor.discard(session_id)
             session = self._sessions.pop(session_id, None)
             if session and session.note_name:
                 key = self._key(session.note_name)
@@ -97,7 +113,9 @@ class WindowCoordinator:
                 return True
             if session is None:
                 raise RuntimeError("Window session is not registered")
-            owner_id = self._note_owners.get(key)
+            owner_id = self._note_owners.get(key) or self._reservations.get(key)
+            if owner_id is not None and owner_id != session_id and owner_id not in self._sessions:
+                return False
             if owner_id is not None and owner_id != session_id:
                 focus = self._sessions.get(owner_id)
             else:
@@ -113,6 +131,50 @@ class WindowCoordinator:
         self.refresh_titles(session_id)
         return True
 
+    def switch_note(
+        self, session_id: str, current: str, action: Callable[[], OpenedNote],
+    ) -> OpenedNote | None:
+        """Read/create first, then transfer ownership without closing the native window."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if not session or session.role != "note" or session.note_name != current:
+                raise UserVisibleError(text("The active note changed.", "当前便签已经切换。"))
+            target = action()
+            key = self._key(target.name)
+            owner_id = self._note_owners.get(key) or self._reservations.get(key)
+            if owner_id and owner_id != session_id:
+                focus = self._sessions.get(owner_id)
+            else:
+                self._note_owners.pop(self._key(current), None)
+                self._note_owners[key] = session_id
+                session.note_name = target.name
+                session.bridge.initial_note = target.name
+                try:
+                    self._move_saved_size_locked(current, target.name, keep_old_size=True)
+                except OSError:
+                    logging.warning("Could not persist switched note bounds.")
+                focus = None
+        if owner_id and owner_id != session_id:
+            if focus:
+                self._focus(focus)
+            return None
+        self.refresh_titles(session_id)
+        self._refresh_main_home()
+        return target
+
+    def move_storage(self, action: Callable[[], Any]) -> Any:
+        with self._lock:
+            self.ensure_storage_can_move()
+            result = action()
+            self.repository = self._new_repository()
+            return result
+
+    def take_editor_focus(self, session_id: str) -> bool:
+        with self._lock:
+            focus = session_id in self._focus_editor
+            self._focus_editor.discard(session_id)
+            return focus
+
     def release_note(self, session_id: str) -> None:
         with self._lock:
             session = self._sessions.get(session_id)
@@ -125,8 +187,10 @@ class WindowCoordinator:
         self,
         name: str,
         source_session_id: str | None = None,
+        *,
+        focus_editor: bool = False,
     ) -> dict[str, str]:
-        return self._open_auxiliary(name, source_session_id=source_session_id)
+        return self._open_auxiliary(name, source_session_id=source_session_id, focus_editor=focus_editor)
 
     def restore_auxiliaries(self, existing_names: list[str]) -> list[str]:
         existing_by_key = {self._key(name): name for name in existing_names}
@@ -161,6 +225,7 @@ class WindowCoordinator:
         restored_bounds: tuple[int, int, int, int, str | None] | None = None,
         *,
         source_session_id: str | None = None,
+        focus_editor: bool = False,
     ) -> dict[str, str]:
         factory = self._create_auxiliary
         if factory is None:
@@ -175,6 +240,8 @@ class WindowCoordinator:
                 focus = self._sessions.get(owner_id)
             else:
                 self._reservations[key] = session_id
+                if focus_editor:
+                    self._focus_editor.add(session_id)
                 if restored_bounds is None:
                     width, height = self._saved_size_locked(name)
                     x, y = self._next_position_locked(source_session_id)
@@ -191,6 +258,7 @@ class WindowCoordinator:
         except Exception:
             with self._lock:
                 key = self._key(name)
+                self._focus_editor.discard(session_id)
                 if self._reservations.get(key) == session_id:
                     self._reservations.pop(key, None)
             raise
@@ -237,7 +305,10 @@ class WindowCoordinator:
                     if session.role == "note":
                         session.bridge.initial_note = new_name
                     self._note_owners[self._key(new_name)] = session_id
-                self._move_saved_size_locked(old_name, new_name)
+                try:
+                    self._move_saved_size_locked(old_name, new_name)
+                except OSError:
+                    logging.warning("Could not persist renamed note bounds.")
         if busy:
             if focus is not None:
                 self._focus(focus)
@@ -407,6 +478,24 @@ class WindowCoordinator:
             allow_visible or state.all_windows_invisible
         )
 
+    def notify_preferences(self, source_id: str) -> None:
+        config = self.config_store.config
+        preferences = {key: getattr(config, key) for key in (
+            "editor_font", "editor_font_size", "heading_divider",
+            "editor_highlight_color", "text_highlight_color", "theme", "compact_list",
+        )}
+        preferences.update(language=config.effective_language, language_preference=config.language)
+        with self._lock:
+            windows = [
+                session.window for session in self._sessions.values()
+                if session.session_id != source_id
+            ]
+        for window in windows:
+            try:
+                window.run_js(f"window.desktopNotesPreferences?.({json.dumps(preferences)})")
+            except Exception:
+                logging.debug("Window closed before preferences could refresh.")
+
     def notify_update_state_changed(self) -> None:
         with self._lock:
             windows = [session.window for session in self._sessions.values()]
@@ -523,14 +612,16 @@ class WindowCoordinator:
         size = sizes[stored_key]
         return size["width"], size["height"]
 
-    def _move_saved_size_locked(self, old_name: str, new_name: str) -> None:
+    def _move_saved_size_locked(
+        self, old_name: str, new_name: str, *, keep_old_size: bool = False,
+    ) -> None:
         sizes = dict(self.config_store.config.note_window_sizes)
         stored_key = self._stored_key_locked(sizes, old_name)
         windows = dict(self.config_store.config.open_note_windows)
         stored_window_key = self._stored_key_locked(windows, old_name)
         changes: dict[str, Any] = {}
         if stored_key is not None:
-            size = sizes.pop(stored_key)
+            size = sizes[stored_key] if keep_old_size else sizes.pop(stored_key)
             sizes[new_name] = size
             changes["note_window_sizes"] = sizes
         if stored_window_key is not None:
@@ -570,7 +661,9 @@ class WindowCoordinator:
 
     def _refresh_main_home(self) -> None:
         with self._lock:
-            main = self._main_session_locked()
+            main = self._sessions.get("main")
+            if main is None:
+                return
         try:
             main.window.run_js("window.desktopNotesRefreshHome?.()")
         except Exception:

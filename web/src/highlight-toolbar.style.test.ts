@@ -1,12 +1,11 @@
+import { readStyles } from "./test-support/read-styles";
 import { describe, expect, it } from "vitest";
 // This source-level contract intentionally reads the stylesheet itself. The app's
 // browser tsconfig doesn't include Node typings, while Vitest still runs in Node.
-// @ts-expect-error Node's runtime module is available to Vitest.
-import { readFileSync } from "node:fs";
 
 import { createEditor } from "./editor/editor";
 
-const styles = readFileSync("web/src/styles.css", "utf8");
+const styles = readStyles();
 
 describe("highlight toolbar visual contract", () => {
   it("keeps the arrow area unseparated and the palette compact", () => {
@@ -33,10 +32,10 @@ describe("highlight toolbar visual contract", () => {
     );
   });
 
-  it("shows every highlight on a checked task row in the same light gray", () => {
+  it("mutes highlights in every direct paragraph of a checked task", () => {
     expect(styles).toMatch(/--text-highlight-checked:\s*#[0-9a-f]{6}/i);
     expect(styles).toMatch(
-      /\.task-list-item\.is-checked\s*>\s*\.task-content\s*>\s*p:first-child\s+mark\.text-highlight\s*{[^}]*background:\s*var\(--text-highlight-checked\)/,
+      /\.task-list-item\.is-checked\s*>\s*\.task-content\s*>\s*p\s+mark\.text-highlight\s*{[^}]*background:\s*var\(--text-highlight-checked\)/,
     );
   });
 });

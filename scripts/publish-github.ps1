@@ -12,14 +12,7 @@ Set-Location -LiteralPath $projectRoot
 $repository = 'huangko555/Bitty-Note'
 $remote = 'origin'
 $branch = 'main'
-$assetNames = @(
-    'BittyNote-{0}-win-Setup.exe',
-    'BittyNote-{0}-full.nupkg',
-    'BittyNote-win-Portable.zip',
-    'releases.win.json',
-    'assets.win.json',
-    'RELEASES'
-)
+. (Join-Path $PSScriptRoot 'release-artifacts.ps1')
 
 function Invoke-Checked {
     param(
@@ -141,7 +134,7 @@ if ($LASTEXITCODE -ne 0 -or -not $version) {
 }
 $version = $version.Trim()
 $tag = "v$version"
-$expectedNames = $assetNames | ForEach-Object { $_ -f $version }
+$expectedNames = @(Get-GitHubAssetNames -Version $version)
 $head = (& git rev-parse HEAD).Trim()
 $currentBranch = (& git branch --show-current).Trim()
 
@@ -151,7 +144,7 @@ if ($currentBranch -ne $branch) {
 if (& git status --porcelain) {
     throw 'The Git worktree must be clean before publishing.'
 }
-if (-not (Select-String -LiteralPath 'CHANGELOG.md' -Pattern "^## $([regex]::Escape($tag)) — " -Quiet)) {
+if (-not (Select-String -Encoding UTF8 -LiteralPath 'CHANGELOG.md' -Pattern "^## $([regex]::Escape($tag)) \u2014 " -Quiet)) {
     throw "CHANGELOG.md does not contain a release heading for $tag."
 }
 
@@ -198,51 +191,14 @@ Invoke-Checked -FailureMessage 'Build and tests failed.' -Command {
 
 $releaseRoot = [IO.Path]::GetFullPath((Join-Path $projectRoot 'release'))
 $outputDirectory = [IO.Path]::GetFullPath((Join-Path $releaseRoot 'github'))
-if (-not $outputDirectory.StartsWith($releaseRoot, [StringComparison]::OrdinalIgnoreCase)) {
-    throw 'Resolved GitHub output path is outside the release directory.'
-}
-if (Test-Path -LiteralPath $outputDirectory) {
-    $existingFiles = @(Get-ChildItem -LiteralPath $outputDirectory -Force)
-    if ($existingFiles.Count -gt 0) {
-        $archiveName = "archive-github-before-$tag-$(Get-Date -Format 'yyyyMMddHHmmss')"
-        $archiveDirectory = [IO.Path]::GetFullPath((Join-Path $releaseRoot $archiveName))
-        if (-not $archiveDirectory.StartsWith($releaseRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'Resolved GitHub archive path is outside the release directory.'
-        }
-        if (Test-Path -LiteralPath $archiveDirectory) {
-            throw "GitHub archive directory already exists: $archiveDirectory"
-        }
-        Move-Item -LiteralPath $outputDirectory -Destination $archiveDirectory
-    }
-}
-New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 
 Invoke-Checked -FailureMessage 'GitHub packaging failed.' -Command {
     & '.\scripts\package-github.ps1'
 }
 
-$localNames = @(Get-ChildItem -LiteralPath $outputDirectory -File | Select-Object -ExpandProperty Name)
-if (@($localNames).Count -ne $expectedNames.Count) {
-    throw "GitHub output must contain exactly $($expectedNames.Count) assets."
-}
-foreach ($name in $expectedNames) {
-    if ($name -notin $localNames) {
-        throw "GitHub output is missing: $name"
-    }
-}
-
-$releaseManifest = Get-Content -Raw -LiteralPath (Join-Path $outputDirectory 'releases.win.json') | ConvertFrom-Json
+Assert-GitHubArtifacts -Directory $outputDirectory -Version $version
 $fullPackageName = "BittyNote-$version-full.nupkg"
 $fullPackagePath = Join-Path $outputDirectory $fullPackageName
-$manifestAsset = @($releaseManifest.Assets | Where-Object FileName -eq $fullPackageName)
-if ($manifestAsset.Count -ne 1 -or $manifestAsset[0].Version -ne $version) {
-    throw 'releases.win.json does not describe the expected full package and version.'
-}
-$fullPackage = Get-Item -LiteralPath $fullPackagePath
-if ($manifestAsset[0].Size -ne $fullPackage.Length -or
-    $manifestAsset[0].SHA256.ToLowerInvariant() -ne (Get-FileDigest -Path $fullPackagePath)) {
-    throw 'releases.win.json does not match the full package size and SHA-256.'
-}
 
 if ($ArtifactValidationScript) {
     $validationPath = (Resolve-Path -LiteralPath $ArtifactValidationScript -ErrorAction Stop).Path
@@ -277,7 +233,7 @@ Invoke-Checked -FailureMessage 'Unable to push main and the release tag.' -Comma
 }
 
 $notesPath = Join-Path $releaseRoot "release-notes-$tag.md"
-$changelog = Get-Content -Raw -LiteralPath 'CHANGELOG.md'
+$changelog = Get-Content -Encoding UTF8 -Raw -LiteralPath 'CHANGELOG.md'
 $heading = "## $tag"
 $start = $changelog.IndexOf($heading, [StringComparison]::Ordinal)
 if ($start -lt 0) {

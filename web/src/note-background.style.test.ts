@@ -1,16 +1,25 @@
-// @ts-expect-error Node's runtime module is available to Vitest.
-import { readFileSync } from "node:fs";
+import { readStyles } from "./test-support/read-styles";
 import { describe, expect, it } from "vitest";
 
-const styles = readFileSync("web/src/styles.css", "utf8");
+const styles = readStyles();
 
 describe("note background interaction colors", () => {
   it("derives interaction states from a matching color for every tinted note", () => {
     for (const background of ["sand", "peach", "rose", "lavender", "sky", "mint", "gray"]) {
-      expect(styles).toMatch(new RegExp(
-        `\\.app-shell\\[data-note-background="${background}"\\][^{]*{[^}]*--note-state-color:`,
-      ));
+      const selector = `:is([data-note-background="${background}"], [data-background="${background}"])`;
+      const colors = ["", '[data-theme="dark"] '].map((theme) => {
+        const rule = styles.split(`\n${theme}${selector} {`)[1]?.split("}")[0] ?? "";
+        return ["sheet", "swatch", "accent"].map((role) => {
+          const color = rule.match(new RegExp(`--note-${role}: (#[0-9a-f]{6});`, "i"))?.[1];
+          expect(color, `${theme}${background} ${role}`).toBeDefined();
+          return color;
+        });
+      });
+      expect(new Set(colors.flat()).size).toBe(6);
     }
+    expect(styles).toMatch(
+      /\.app-shell\[data-note-background\][^{]*{[^}]*--note-background:\s*var\(--note-sheet\)[^}]*--note-state-color:\s*var\(--note-accent\)/,
+    );
     expect(styles).toMatch(
       /\.app-shell\[data-note-background\]:not\(\[data-note-background="default"\]\)[^{]*{[^}]*--control-hover-bg:[^}]*--control-pressed-bg:[^}]*--control-selected-bg:[^}]*--control-subtle-hover-bg:[^}]*--control-subtle-pressed-bg:/,
     );
@@ -21,7 +30,8 @@ describe("note background interaction colors", () => {
     expect(styles).toMatch(/\.format-toolbar button:active\s*{[^}]*background:\s*var\(--control-pressed-bg\)/);
     expect(styles).toMatch(/\.format-toolbar button\.is-active\s*{[^}]*background:\s*var\(--control-selected-bg\)/);
     expect(styles).toMatch(/\.row-insert-button:hover,[^}]*background:\s*var\(--control-subtle-hover-bg\)/);
-    expect(styles).toMatch(/\.window-button\.is-active\s*{[^}]*background:\s*var\(--ink\)/);
+    expect(styles).not.toMatch(/\.window-button\.is-active\s*{[^}]*background:\s*var\(--ink\)/);
+    expect(styles).toMatch(/\.note-menu-button\.is-active:hover\s*{[^}]*background:\s*var\(--control-selected-bg\)/);
     expect(styles).toMatch(/\.button\.danger\s*{[^}]*background:\s*var\(--danger\)/);
   });
 
@@ -51,11 +61,9 @@ describe("note background interaction colors", () => {
   });
 
   it("gives tinted home and archive cards matching action states", () => {
-    for (const background of ["sand", "peach", "rose", "lavender", "sky", "mint", "gray"]) {
-      expect(styles).toMatch(new RegExp(
-        `\\.note-card\\[data-note-background="${background}"\\]\\s*{[^}]*--note-state-color:`,
-      ));
-    }
+    expect(styles).toMatch(
+      /\.note-card\[data-note-background\][^{]*{[^}]*--note-background:\s*var\(--note-swatch\)[^}]*--note-state-color:\s*var\(--note-accent\)/,
+    );
     expect(styles).toMatch(
       /\.note-card\[data-note-background\]:not\(\[data-note-background="default"\]\)\s*{[^}]*--control-hover-bg:[^}]*--control-pressed-bg:/,
     );
@@ -74,19 +82,13 @@ describe("note background interaction colors", () => {
     expect(styles).not.toMatch(/\.note-card:hover,[^{]*{[^}]*transform:/);
   });
 
-  it("lays the background choices across the top without a label", () => {
+  it("keeps all eight round swatches and a check mark for the selected color", () => {
     expect(styles).toMatch(
-      /\.note-window-menu-color-section\s*{[^}]*padding:\s*10px 16px/,
+      /\.note-window-menu-colors\s*{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(8,/,
     );
+    expect(styles).toMatch(/\.note-background-option\s*{[^}]*border-radius:\s*50%/);
     expect(styles).toMatch(
-      /\.note-window-menu-colors\s*{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(8,\s*1fr\)[^}]*gap:\s*6px/,
-    );
-    expect(styles).not.toContain(".note-window-menu-color-label");
-    expect(styles).toMatch(
-      /\.note-background-option::after\s*{[^}]*inset:\s*0[^}]*border:\s*2px solid transparent/,
-    );
-    expect(styles).toMatch(
-      /\.note-background-option\.is-active\s+\.lucide-icon\s*{[^}]*opacity:\s*1/,
+      /\.note-background-option\[aria-checked="true"\] \.lucide-icon\s*{[^}]*opacity:\s*1/,
     );
   });
 });

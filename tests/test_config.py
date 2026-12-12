@@ -24,10 +24,9 @@ def test_existing_config_gets_editor_defaults(tmp_path: Path) -> None:
     assert config.editor_font == "DengXian"
     assert config.editor_font_size == 14
     assert config.heading_divider is True
-    assert config.heading_list_highlight is True
     assert config.editor_highlight_color == "#456FC4"
     assert config.text_highlight_color == "red"
-    assert config.language == "en"
+    assert config.language == "system"
     assert config.window_width == 350
     assert config.window_height == 530
     assert config.open_note_windows == {}
@@ -77,8 +76,8 @@ def test_pinned_notes_are_persisted_ordered_and_cleaned_up(tmp_path: Path) -> No
     os.utime(tmp_path / "notes" / "第一条.md", ns=(2_000_000_000, 2_000_000_000))
     os.utime(tmp_path / "notes" / "第二条.md", ns=(1_000_000_000, 1_000_000_000))
     assert [note["name"] for note in bridge.list_notes()][:2] == [
-        "第一条.md",
         "第二条.md",
+        "第一条.md",
     ]
 
     renamed = bridge.rename_note("第一条.md", "置顶记录")
@@ -150,14 +149,18 @@ def test_legacy_spellcheck_preference_is_ignored(tmp_path: Path) -> None:
     assert "spellcheck" not in config.to_dict()
 
 
-def test_heading_list_highlight_preference_is_persisted(tmp_path: Path) -> None:
-    config_path = tmp_path / "config.json"
-    store = ConfigStore(config_path, tmp_path / "notes")
-
-    store.update(heading_list_highlight=False)
-    reloaded = ConfigStore(config_path, tmp_path / "notes").config
-
-    assert reloaded.heading_list_highlight is False
+def test_retired_preferences_do_not_reset_active_settings(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "last_note": "Old.md", "heading_list_highlight": False,
+        "language": "zh-CN", "editor_highlight_color": "#C36B32",
+    }), encoding="utf-8")
+    store = ConfigStore(path, tmp_path / "notes")
+    assert store.config.language == "zh-CN"
+    assert store.config.editor_highlight_color == "#C36B32"
+    store.update(compact_list=True)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert not {"last_note", "heading_list_highlight"} & data.keys()
 
 
 def test_editor_highlight_color_is_persisted(tmp_path: Path) -> None:
@@ -235,14 +238,14 @@ def test_language_is_persisted(tmp_path: Path) -> None:
     assert ConfigStore(config_path, tmp_path / "notes").config.language == "zh-CN"
 
 
-def test_invalid_language_falls_back_to_english(tmp_path: Path) -> None:
+def test_invalid_language_falls_back_to_system(tmp_path: Path) -> None:
     config_path = tmp_path / "config.json"
     config_path.write_text(
         json.dumps({"save_dir": str(tmp_path / "notes"), "language": "invalid"}),
         encoding="utf-8",
     )
 
-    assert ConfigStore(config_path, tmp_path / "fallback").config.language == "en"
+    assert ConfigStore(config_path, tmp_path / "fallback").config.language == "system"
 
 
 def test_invalid_automatic_update_preference_falls_back_to_enabled(tmp_path: Path) -> None:
@@ -272,9 +275,9 @@ def test_unchanged_config_updates_do_not_rewrite_the_file(tmp_path, monkeypatch)
         writes.append(value)
         write(value)
     monkeypatch.setattr(store, "_write", record)
-    store.update(last_note="Note.md")
-    store.update(last_note="Note.md")
-    store.update(last_note="Note.md")
+    store.update(compact_list=True)
+    store.update(compact_list=True)
+    store.update(compact_list=True)
     assert len(writes) == 1
 
 
@@ -284,7 +287,7 @@ def test_invalid_optional_config_fields_keep_the_valid_save_directory(tmp_path):
     path.write_text(json.dumps({"save_dir": directory, "language": [], "window_width": True, "autostart": "false", "last_update_check_ms": "invalid"}), encoding="utf-8")
     config = ConfigStore(path, tmp_path / "fallback").config
     assert config.save_dir == directory
-    assert config.language == "en"
+    assert config.language == "system"
     assert config.window_width == 350
     assert config.autostart is True
     assert config.last_update_check_ms is None

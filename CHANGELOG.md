@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.12.0 — 2026-12-12
+
+### English
+
+- Insert a date from the toolbar or type `@YYYY-MM-DD`. Dates show when a task is overdue, due today or coming up in the next three days. Checking off a task dims and strikes through its dates.
+- Save a copy of the current note in the same window. The original stays intact, and the copy keeps your checkmarks, background and always-on-top setting. Use Quick open to switch notes or open another window. Home also offers **Copy and open**.
+- Preview archived notes and undo an archive from Home. Card actions appear immediately on hover in both views.
+- Start typing immediately in a new note. Resume your reading position, reorder pinned notes and choose a compact Home list. Find keyboard commands under **Tips and shortcuts**.
+- Choose a light, dark or system theme. The note menu groups background colors, actions and Quick open. Each note color has a light and a dark variant.
+- Preserve Markdown and front matter when changing colors. Recover after a failed save, keep both versions during a conflict and review destination names before moving files. The app can recover settings from a local backup.
+- Long notes with dates are faster to edit, and Quick open loads fewer files in large folders. Settings sync across windows, and controls fit better in small windows.
+- The interface follows the system language by default, using Chinese for Chinese display languages and English otherwise. New installations ask before enabling startup with Windows.
+
+### 简体中文
+
+- 从工具栏插入日期，或输入 `@YYYY-MM-DD`。日期会提示逾期、今天和未来 3 天内的安排。勾选任务后，日期随之变灰并划掉。
+- 在旧便签里「另存为新便签」，新副本沿用当前窗口、置顶状态、背景色和勾选状态。快速打开可就地切换或另开窗口，主页支持「复制并打开」。
+- 在主页归档后可以撤销，在归档页可以只读预览。鼠标移到主页或归档页卡片上时，操作按钮立即出现。
+- 新建后可以直接输入，再次打开时恢复阅读位置。支持置顶便签排序和「主页列表紧凑显示」，设置内增加「操作技巧」。
+- 主题可选浅色、深色或跟随系统。便签菜单分为「背景颜色」「便签操作」「快速打开」，每种便签颜色分别适配浅色与深色主题。
+- 修改背景色时保留 Markdown 格式和文件头。保存失败后可重试，外部编辑发生冲突时可保留两份，设置损坏后可从本地备份恢复。迁移前可查看文件数量及同名处理方案。
+- 加快带日期的长便签编辑和大量便签下的快速打开，改进多窗口设置同步和小窗口布局。
+- 界面语言默认跟随系统，中文系统显示中文，其他系统显示英文。首次启动时可自行决定是否开机自启。
+
 ## v1.11.5 — 2026-11-26
 
 ### English

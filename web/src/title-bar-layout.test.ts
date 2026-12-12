@@ -1,20 +1,13 @@
-// @ts-expect-error This test reads the source stylesheet without adding Node types to the browser app.
-import { readFileSync } from "node:fs";
-// @ts-expect-error This test reads the source stylesheet without adding Node types to the browser app.
-import { resolve } from "node:path";
 
+import { readStyles } from "./test-support/read-styles";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-declare const process: { cwd: () => string };
 
 describe("note title bar layout", () => {
   const styleElement = document.createElement("style");
 
   beforeAll(() => {
-    styleElement.textContent = readFileSync(
-      resolve(process.cwd(), "web/src/styles.css"),
-      "utf8",
-    );
+    styleElement.textContent = readStyles();
     document.head.append(styleElement);
   });
 
@@ -26,7 +19,7 @@ describe("note title bar layout", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the pinned state without taking space away from the title", () => {
+  it("keeps the centered title clear of a persistent pin", () => {
     document.body.innerHTML = `
       <div class="app-shell quiet-title-bar">
         <header class="title-bar note-title-bar is-pinned">
@@ -38,9 +31,10 @@ describe("note title bar layout", () => {
 
     const title = document.querySelector<HTMLElement>(".window-title")!;
     const style = getComputedStyle(title);
-    expect(style.left).toBe("7px");
-    expect(style.right).toBe("7px");
-    expect(getComputedStyle(document.querySelector("#window-pin-button")!).opacity).toBe("1");
+    expect(style.left).toBe("39px");
+    expect(style.right).toBe(style.left);
+    expect(getComputedStyle(document.querySelector(".title-left")!).opacity).toBe("1");
+    expect(getComputedStyle(document.querySelector(".title-left")!).pointerEvents).toBe("auto");
     expect(getComputedStyle(document.querySelector("#window-pin-button")!).backgroundColor)
       .toBe("rgba(0, 0, 0, 0)");
   });

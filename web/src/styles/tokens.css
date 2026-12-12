@@ -1,0 +1,156 @@
+@font-face {
+  font-family: "Bitty UI";
+  src: url("../assets/fonts/SarasaUiSC-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bitty UI";
+  src: url("../assets/fonts/SarasaUiSC-SemiBold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bitty Script";
+  src: url("../assets/fonts/FuzzyBubbles-Bitty.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bitty Titles";
+  src: url("../assets/fonts/SmileySans-Titles.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  font-family: "Bitty UI", sans-serif;
+  color: var(--ink);
+  background: transparent;
+  font-synthesis: none;
+  --paper: #faf9f5;
+  --paper-deep: hsl(53 28.6% 94.5%);
+  --surface: #fff;
+  --surface-hover: hsl(50 20.7% 88.6%);
+  --surface-pressed: hsl(48 25% 92.2%);
+  --control-hover-bg: var(--surface-hover);
+  --control-pressed-bg: var(--surface-pressed);
+  --ink: hsl(60 2.6% 7.6%);
+  --on-ink: #fff;
+  --muted: #69675f;
+  --line: #706b5740;
+  --line-strong: #706b57a6;
+  --accent: #e6b94a;
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--ink));
+  --accent-pressed: color-mix(in srgb, var(--accent) 74%, var(--ink));
+  --accent-soft: color-mix(in srgb, var(--accent) 36%, var(--paper));
+  --accent-deep: #8e6710;
+  --note-state-color: var(--accent-deep);
+  --control-selected-bg: var(--accent-soft);
+  --editor-selection-bg: var(--accent-soft);
+  --editor-popover-bg: var(--paper);
+  --editor-blue: #456fc4;
+  --editor-structure-color: var(--ink);
+  --text-highlight-red: #ffc4c4;
+  --text-highlight-yellow: #ffe176;
+  --text-highlight-blue: #b9d5ff;
+  --text-highlight-green: #bfe7b7;
+  --text-highlight-checked: #e8e8e5;
+  --text-highlight-color: var(--text-highlight-green);
+  --control-subtle-hover-bg: rgb(112 107 87 / 8%);
+  --control-subtle-pressed-bg: rgb(112 107 87 / 13%);
+  --block-hover-surface: var(--control-subtle-hover-bg);
+  --danger: #bc4b42;
+  --focus-ring: color-mix(in srgb, var(--accent) 34%, transparent);
+  --shadow: 0 12px 36px rgb(32 30 24 / 14%);
+  --radius-shell: 16px;
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-control: 11px;
+  --radius-compact: 9px;
+  --editor-font-family: "DengXian", "Microsoft YaHei", sans-serif;
+  --editor-font-size: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  user-select: none;
+  background: transparent;
+}
+
+button, input, textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+button, input, textarea, select {
+  transition: background-color .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease, opacity .12s ease;
+}
+
+button:focus-visible, .toggle-row input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+input:not([type="checkbox"]):focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: none;
+}
+
+button:disabled, input:disabled, textarea:disabled, select:disabled {
+  opacity: .5;
+  pointer-events: none;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+body:hover * {
+  scrollbar-color: rgb(98 96 88 / 35%) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  min-height: 34px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  background-clip: padding-box;
+}
+
+body:hover *::-webkit-scrollbar-thumb {
+  background-color: rgb(98 96 88 / 35%);
+}
+
+body:hover *::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(73 71 65 / 54%);
+}

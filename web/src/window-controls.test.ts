@@ -119,12 +119,20 @@ describe("window controls", () => {
 
     syncPinButtons(root, true);
 
-    expect(document.activeElement).not.toBe(focusedButton);
+    // A refresh from the native window must not steal keyboard focus.
+    expect(document.activeElement).toBe(focusedButton);
     root.querySelectorAll<HTMLButtonElement>('[data-action="pin"]').forEach((button) => {
       expect(button.classList.contains("is-active")).toBe(true);
       expect(button.getAttribute("aria-pressed")).toBe("true");
     });
     expect(root.querySelector(".title-bar")?.classList.contains("is-pinned")).toBe(true);
+    const action = focusedButton.title;
+    const label = focusedButton.getAttribute("aria-label");
+    expect(action).not.toBe(label);
+    syncPinButtons(root, false);
+    expect(focusedButton.title).toBe(label);
+    expect(focusedButton.getAttribute("aria-pressed")).toBe("false");
+    expect(root.querySelector(".title-bar")?.classList.contains("is-pinned")).toBe(false);
     root.remove();
   });
 });

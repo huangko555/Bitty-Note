@@ -5,6 +5,7 @@ import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 
 import { t } from "../i18n";
+import { changesBlocks } from "./block-changes";
 import { preserveVisualAnchorDuring } from "./editor-viewport";
 import { preserveViewportInHistory } from "./history-viewport";
 import { noteSchema } from "./schema";
@@ -26,7 +27,7 @@ function headingSectionEnd(doc: ProseMirrorNode, headingIndex: number): number {
   return index;
 }
 
-function foldable(node: ProseMirrorNode, doc: ProseMirrorNode, index = -1): boolean {
+export function foldable(node: ProseMirrorNode, doc: ProseMirrorNode, index = -1): boolean {
   if (node.type === noteSchema.nodes.list_item) return node.childCount > 1;
   return node.type === noteSchema.nodes.heading
     && index >= 0
@@ -207,15 +208,16 @@ export function foldingPlugin(): Plugin {
     key: foldingKey,
     state: {
       init: (_config, state) => foldingDecorations(state.doc),
-      apply: (transaction, current) => transaction.docChanged
-        ? foldingDecorations(transaction.doc)
-        : current,
+      apply: (transaction, current) => {
+        if (!transaction.docChanged || (current === DecorationSet.empty && !changesBlocks(transaction))) return current;
+        return foldingDecorations(transaction.doc);
+      },
     },
     props: {
       decorations: (state) => foldingKey.getState(state) ?? null,
     },
     appendTransaction: (transactions, _oldState, newState) => {
-      if (!transactions.some((transaction) => transaction.docChanged)) return null;
+      if (!transactions.some(changesBlocks)) return null;
       const transaction = newState.tr;
       newState.doc.descendants((node, position) => {
         if (

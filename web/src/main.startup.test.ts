@@ -29,11 +29,9 @@ const bootstrap: BootstrapData = {
     window_width: 350,
     window_height: 530,
     note_window_sizes: {},
-    last_note: null,
     editor_font: "DengXian",
     editor_font_size: 14,
     heading_divider: true,
-    heading_list_highlight: true,
     editor_highlight_color: "#456FC4",
     text_highlight_color: "green",
     auto_update: true,
@@ -104,11 +102,10 @@ describe("startup chrome visibility", () => {
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
       acquireNote: vi.fn().mockResolvedValue(true),
       openNote: vi.fn().mockResolvedValue(note),
-      listNotes,
+      listQuickNotes: listNotes,
       createNote,
       openNoteWindow,
       showMainWindow,
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       saveNote,
       setTextHighlightColor: vi.fn(async (color) => color),
       checkUpdate: vi.fn().mockResolvedValue(bootstrap.update_state),
@@ -116,8 +113,9 @@ describe("startup chrome visibility", () => {
     } as unknown as DesktopApi;
     connectApi.mockResolvedValue(api);
 
-    await import("./main");
-    await vi.waitFor(() => expect(document.querySelector(".ProseMirror")).not.toBeNull());
+    const { startup } = await import("./main");
+    await startup;
+    expect(document.querySelector(".ProseMirror")).not.toBeNull();
     await vi.waitFor(() => expect(api.windowReady).toHaveBeenCalledOnce());
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     expect(document.activeElement?.classList.contains("ProseMirror")).toBe(false);
@@ -171,7 +169,13 @@ describe("startup chrome visibility", () => {
     await vi.waitFor(() => expect(listNotes).toHaveBeenCalledOnce());
     const noteMenu = document.querySelector<HTMLElement>(".note-window-menu")!;
     expect(noteMenu).not.toBeNull();
-    expect(noteMenu.querySelector(".note-window-menu-color-label")).toBeNull();
+    const palette = noteMenu.querySelector(".note-window-menu-colors")!;
+    const selectedColor = () => palette.querySelector('[aria-checked="true"]')?.getAttribute("aria-label");
+    expect(palette.getAttribute("aria-label")).toBe("背景颜色");
+    expect(selectedColor()).toBe("天蓝");
+    expect(noteMenu.querySelector(".note-window-menu-actions")?.getAttribute("aria-label")).toBe("便签操作");
+    expect(Array.from(noteMenu.querySelectorAll<HTMLElement>(".note-window-menu-actions > button"),
+      (button) => button.dataset.action)).toEqual(["rename", "save-as", "close-note"]);
     expect(noteMenu.querySelectorAll(".note-window-menu-colors .note-background-option"))
       .toHaveLength(8);
     expect(noteMenu.querySelector(".note-window-menu-note-heading > span")?.textContent)
@@ -184,6 +188,8 @@ describe("startup chrome visibility", () => {
     expect(noteMenu.querySelector('[data-action="close-note"]')).not.toBeNull();
     const quickNotes = noteMenu.querySelectorAll<HTMLElement>(".note-window-menu-note-item");
     expect(quickNotes).toHaveLength(5);
+    expect(quickNotes[0]!.title).toContain("置顶且有颜色");
+    expect(quickNotes[0]!.textContent).not.toContain("置顶且有颜色");
     expect(noteMenu.textContent).not.toContain("Startup");
     expect(noteMenu.textContent).not.toContain("Before rename");
     expect(noteMenu.textContent).not.toContain("Hidden");
@@ -192,10 +198,11 @@ describe("startup chrome visibility", () => {
     expect(quickNotes[0]!.querySelector(".note-window-menu-note-color")).toBeNull();
     expect(quickNotes[1]!.querySelector(".note-window-menu-note-color")?.getAttribute("data-note-background"))
       .toBe("sky");
-    expect(quickNotes[2]!.querySelector(".note-window-menu-note-pin, .note-window-menu-note-color"))
-      .toBeNull();
+    const defaultMarker = quickNotes[2]!.querySelector(".note-window-menu-note-color")!;
+    expect(defaultMarker.hasAttribute("data-note-background")).toBe(false);
     noteMenu.querySelector<HTMLButtonElement>('[data-background="mint"]')!.click();
     expect(shell.dataset.noteBackground).toBe("mint");
+    expect(selectedColor()).toBe("薄荷");
     await vi.waitFor(() => expect(saveNote).toHaveBeenCalled());
     expect(saveNote.mock.calls.at(-1)?.[0].background).toBe("mint");
     expect(document.querySelector(".note-window-menu")).not.toBeNull();
@@ -211,7 +218,7 @@ describe("startup chrome visibility", () => {
     expect(document.activeElement).not.toBe(noteMenuButton);
 
     noteMenuButton.click();
-    document.querySelectorAll<HTMLButtonElement>(".note-window-menu-note-item")[0]!.click();
+    document.querySelectorAll<HTMLButtonElement>(".quick-note-separate")[0]!.click();
     await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledWith("Pinned.md"));
 
     noteMenuButton.click();
@@ -233,7 +240,7 @@ describe("startup chrome visibility", () => {
     noteMenuButton.click();
     document.querySelector<HTMLButtonElement>('[data-action="create-note"]')!.click();
     await vi.waitFor(() => expect(createNote).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledWith(createdNote.name));
+    await vi.waitFor(() => expect(openNoteWindow).toHaveBeenCalledWith(createdNote.name, true));
     expect(document.querySelector(".note-window-menu")).toBeNull();
 
     pin.focus();
@@ -255,14 +262,14 @@ describe("startup chrome visibility", () => {
       listNotes: vi.fn().mockResolvedValue([
         { name: note.name, preview: "", modified_ms: 1 },
       ]),
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       openNote,
       checkUpdate: vi.fn().mockResolvedValue(bootstrap.update_state),
       windowReady: vi.fn().mockResolvedValue(undefined),
     } as unknown as DesktopApi;
     connectApi.mockResolvedValue(api);
 
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
     await vi.waitFor(() => expect(document.querySelector(".home-page")).not.toBeNull());
 
     expect(openNote).not.toHaveBeenCalled();
@@ -284,7 +291,8 @@ describe("startup chrome visibility", () => {
     } as unknown as DesktopApi;
     connectApi.mockResolvedValue(api);
 
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
 
     await vi.waitFor(() => expect(closeWindow).toHaveBeenCalledOnce());
     expect(document.querySelector(".fatal-error")?.textContent).toContain("启动");
@@ -298,12 +306,12 @@ describe("startup chrome visibility", () => {
       bootstrap: vi.fn().mockResolvedValue({ ...bootstrap, initial_note_data: note }),
       acquireNote,
       openNote,
-      rememberLastNote: vi.fn().mockResolvedValue(undefined),
       setUpdateReady: vi.fn().mockResolvedValue(undefined),
       windowReady,
     } as unknown as DesktopApi;
     connectApi.mockResolvedValue(api);
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
     await vi.waitFor(() => expect(windowReady).toHaveBeenCalledWith(note.name));
     expect(document.querySelector(".ProseMirror")?.textContent).toBe(note.content);
     expect(acquireNote).not.toHaveBeenCalled();
@@ -318,7 +326,8 @@ describe("startup chrome visibility", () => {
       windowFailed,
       windowReady,
     } as unknown as DesktopApi);
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
     await vi.waitFor(() => expect(windowFailed).toHaveBeenCalledOnce());
     expect(windowReady).not.toHaveBeenCalled();
   });
@@ -331,7 +340,8 @@ describe("startup chrome visibility", () => {
       windowFailed,
       windowReady,
     } as unknown as DesktopApi);
-    await import("./main");
+    const { startup } = await import("./main");
+    await startup;
     await vi.waitFor(() => expect(windowFailed).toHaveBeenCalledOnce());
     expect(windowReady).not.toHaveBeenCalled();
     expect(document.querySelector(".ProseMirror")).toBeNull();

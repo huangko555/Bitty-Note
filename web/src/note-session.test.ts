@@ -13,6 +13,38 @@ function deferred<T>() {
 }
 
 describe("note session", () => {
+  it("uses the exact disk text for presentation edits and serializes only the latest genuine edit", async () => {
+    const write = vi.fn().mockResolvedValue(saved("r2"));
+    const session = new NoteSession(write, vi.fn());
+    const source = "3. [X] original\r\n\r\n    indented code \r\n";
+    session.load({ ...note, content: source }, "3. [x] original\n\nindented code");
+    session.edit({ background: "mint" });
+    await session.flush();
+    expect(write.mock.calls[0]?.[1]).toBe(source);
+    const superseded = vi.fn(() => "intermediate");
+    const latest = vi.fn(() => "actual new text");
+    session.edit({ content: superseded });
+    session.edit({ content: latest });
+    expect(session.dirty).toBe(true);
+    expect(latest).not.toHaveBeenCalled();
+    await session.flush();
+    expect(superseded).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledOnce();
+    expect(write.mock.calls[1]?.[1]).toBe("actual new text");
+  });
+
+  it("does not write back a normalized representation after an edit is undone", async () => {
+    const write = vi.fn();
+    const session = new NoteSession(write, vi.fn());
+    session.load({ ...note, content: "* first\n" }, "- first");
+    session.edit({ content: () => "- changed" });
+    session.edit({ content: () => "- first" });
+    expect(await session.flush()).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    expect(session.content).toBe("* first\n");
+    expect(session.dirty).toBe(false);
+  });
+
   it("joins simultaneous flushes and drains edits received during a write", async () => {
     const first = deferred<SaveResult>();
     const write = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(saved("r3"));

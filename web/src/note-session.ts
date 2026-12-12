@@ -11,6 +11,8 @@ type WriteNote = (note: OpenedNote, content: string, force: boolean) => Promise<
 export class NoteSession {
   private saved: OpenedNote | null = null;
   private draft = "";
+  private pendingText: (() => string) | null = null;
+  private original = "";
   private background: NoteBackground = "default";
   private generation = 0;
   private identity = 0;
@@ -28,10 +30,16 @@ export class NoteSession {
   get note(): OpenedNote | null {
     return this.saved ? { ...this.saved, background: this.background } : null;
   }
-  get content(): string { return this.draft; }
+  get content(): string {
+    if (this.pendingText) {
+      this.draft = this.pendingText();
+      this.pendingText = null;
+    }
+    return this.saved && this.draft === this.saved.content ? this.original : this.draft;
+  }
   get dirty(): boolean {
     return this.saved !== null && (
-      this.draft !== this.saved.content || this.background !== (this.saved.background ?? "default")
+      this.pendingText !== null || this.draft !== this.saved.content || this.background !== (this.saved.background ?? "default")
     );
   }
   get saving(): boolean { return this.pendingSave !== null || this.pendingMutation !== null; }
@@ -41,15 +49,20 @@ export class NoteSession {
     this.identity += 1;
     this.generation += 1;
     this.saved = note ? { ...note, content: renderedContent } : null;
+    this.original = note?.content ?? "";
+    this.pendingText = null;
     this.draft = renderedContent;
     this.background = note?.background ?? "default";
     this.blocked = false;
     this.onStateChange();
   }
 
-  edit(change: { content?: string; background?: NoteBackground }): void {
+  edit(change: { content?: string | (() => string); background?: NoteBackground }): void {
     if (!this.saved) return;
-    if (change.content !== undefined) this.draft = change.content;
+    if (change.content !== undefined) {
+      this.pendingText = typeof change.content === "function" ? change.content : null;
+      if (typeof change.content === "string") this.draft = change.content;
+    }
     if (change.background !== undefined) this.background = change.background;
     this.generation += 1;
     this.onStateChange();
@@ -127,13 +140,20 @@ export class NoteSession {
   private async saveUntilCurrent(force: boolean): Promise<boolean> {
     const identity = this.identity;
     while (this.saved && (this.dirty || force)) {
-      const snapshot = { ...this.saved, content: this.draft, background: this.background };
       try {
-        const result = await this.write(snapshot, snapshot.content, force);
+        // ProseMirror documents are immutable. Serialize only the latest edit at flush.
+        const content = this.content;
+        if (!this.dirty && !force) break;
+        const snapshot = { ...this.saved, content: this.draft, background: this.background };
+        const result = await this.write(snapshot, content, force);
         force = false;
         if (this.identity !== identity) return false;
         if (result.status === "saved" || result.status === "unchanged") {
-          this.saved = { ...snapshot, revision: result.revision ?? snapshot.revision };
+          this.original = content;
+          this.saved = {
+            ...snapshot, revision: result.revision ?? snapshot.revision,
+            header: result.header ?? snapshot.header,
+          };
           this.blocked = false;
           this.onStateChange();
           continue;
@@ -155,7 +175,7 @@ export class NoteSession {
     this.block();
     this.onIssue({ kind: "conflict", result: {
       status: "conflict", revision: disk.revision, external_content: disk.content,
-      has_bom: disk.has_bom, newline: disk.newline, external_background: disk.background,
+      has_bom: disk.has_bom, newline: disk.newline, external_background: disk.background, header: disk.header,
     } });
   }
 
@@ -167,7 +187,7 @@ export class NoteSession {
     if (!this.saved) return null;
     const { identity, generation } = this;
     const snapshot = { ...this.saved, background: this.background };
-    const content = this.draft;
+    const content = this.content;
     const pending = (async () => {
       const replacement = await replace(snapshot, content);
       if (this.identity !== identity) return null;
@@ -177,9 +197,13 @@ export class NoteSession {
         this.conflictWith(replacement);
         return this.note;
       }
-      this.saved = { ...replacement };
+      const baseline = replacement.content === this.original && checkExternalChange
+        ? snapshot.content : replacement.content;
+      this.original = replacement.content;
+      this.saved = { ...replacement, content: baseline };
       if (this.generation === generation) {
-        this.draft = replacement.content;
+        this.draft = baseline;
+        this.pendingText = null;
         this.background = replacement.background ?? "default";
       }
       this.generation += 1;

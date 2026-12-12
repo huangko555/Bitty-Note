@@ -264,6 +264,8 @@ def test_legacy_archive_directory_is_renamed(tmp_path: Path) -> None:
     (legacy_archive / "旧记录.md").write_text("旧正文", encoding="utf-8")
 
     repository = NotesRepository(tmp_path)
+    assert legacy_archive.exists()
+    repository.import_legacy_archive()
 
     assert not legacy_archive.exists()
     assert (tmp_path / "Archive" / "旧记录.md").read_text(encoding="utf-8") == "旧正文"
@@ -278,7 +280,7 @@ def test_legacy_archive_is_merged_without_overwriting(tmp_path: Path) -> None:
     (archive / "记录.md").write_text("新目录", encoding="utf-8")
     (legacy_archive / "记录.md").write_text("旧目录", encoding="utf-8")
 
-    NotesRepository(tmp_path)
+    NotesRepository(tmp_path).import_legacy_archive()
 
     assert not legacy_archive.exists()
     assert (archive / "记录.md").read_text(encoding="utf-8") == "新目录"

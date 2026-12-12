@@ -1,0 +1,392 @@
+.settings-page {
+  padding-bottom: 28px;
+}
+
+.setting-card {
+  margin-bottom: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(32 30 24 / 4%);
+  font-family: "Bitty UI", sans-serif;
+}
+
+.setting-card label {
+  display: block;
+  margin-bottom: 9px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.setting-card p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.skill-setting-card {
+  display: grid;
+  gap: 12px;
+}
+
+.skill-setting-card h2 {
+  min-width: 0;
+  margin: 0;
+  font-family: "Bitty UI", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.skill-setting-card > .button {
+  justify-self: end;
+}
+
+.path-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
+.path-row input {
+  grid-column: 1 / -1;
+}
+
+.path-row button:first-of-type {
+  grid-column: 2;
+}
+
+.path-row input, .create-panel input, .font-select {
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  outline: none;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.path-row input:hover, .create-panel input:hover, .font-select:hover {
+  border-color: var(--line-strong);
+}
+
+.path-row input:focus, .create-panel input:focus, .font-select:focus {
+  padding-inline: 10px;
+  border-width: 2px;
+  border-color: var(--ink);
+  box-shadow: none;
+}
+
+.create-panel input.is-invalid, .create-panel input.is-invalid:focus {
+  padding-inline: 10px;
+  border-width: 2px;
+  border-color: var(--danger);
+  box-shadow: none;
+}
+
+.font-select {
+  width: 100%;
+  cursor: pointer;
+}
+
+.language-row {
+  padding-block: 7px;
+}
+
+.language-row .font-select {
+  width: 116px;
+  flex: 0 0 116px;
+  border-color: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: normal;
+}
+
+.language-row .font-select option {
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.language-row .font-select:hover,
+.language-row .font-select:focus,
+.language-row .font-select:open {
+  padding-inline: 11px;
+  border-width: 1px;
+  border-color: transparent;
+  outline: none;
+  box-shadow: none;
+}
+
+.language-row .font-select:hover {
+  background: var(--control-hover-bg);
+}
+
+@supports (appearance: base-select) {
+  .font-select, .font-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .font-select {
+    display: flex;
+    align-items: center;
+    line-height: 1;
+  }
+
+  .font-select::picker-icon {
+    content: "";
+    align-self: center;
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    color: var(--muted);
+    background: currentColor;
+    transform-origin: center;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+    transition: transform .14s ease, color .12s ease;
+  }
+
+  .font-select:hover::picker-icon {
+    color: var(--ink);
+  }
+
+  .font-select:open::picker-icon {
+    color: var(--ink);
+    transform: rotate(180deg);
+  }
+
+  .font-select::picker(select) {
+    margin-top: 6px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: 0 10px 28px rgb(32 30 24 / 16%);
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .font-select:open::picker(select) {
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .font-select option {
+    min-height: 34px;
+    padding: 8px 10px;
+    border-radius: var(--radius-compact);
+    color: var(--ink);
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .font-select option:hover, .font-select option:focus-visible {
+    background: var(--control-hover-bg);
+  }
+
+  .font-select option:checked {
+    color: var(--on-ink);
+    background: var(--ink);
+  }
+
+  .font-select option::checkmark {
+    display: none;
+  }
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toggle-row label {
+  margin: 0;
+}
+
+.toggle-row p {
+  margin-top: 4px;
+}
+
+.toggle-row input {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 36px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--control-hover-bg);
+  cursor: pointer;
+}
+
+.toggle-row input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(32 30 24 / 22%);
+  transition: transform .14s ease;
+}
+
+.toggle-row input:hover {
+  background: var(--control-pressed-bg);
+}
+
+.toggle-row input:checked {
+  border-color: var(--line);
+  background: var(--ink);
+}
+
+.toggle-row input:checked:hover {
+  background: color-mix(in srgb, var(--ink) 86%, white);
+}
+
+.toggle-row input:checked:active {
+  background: color-mix(in srgb, var(--ink) 84%, black);
+}
+
+.toggle-row input:checked::after {
+  transform: translateX(16px);
+}
+
+.button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.button:hover {
+  border-color: var(--line-strong);
+  background: var(--paper-deep);
+}
+
+.button:active {
+  background: var(--control-hover-bg);
+}
+
+.button:disabled {
+  cursor: wait;
+}
+
+.button.primary {
+  border-color: var(--ink);
+  color: var(--on-ink);
+  background: var(--ink);
+}
+
+.button.primary:hover {
+  background: color-mix(in srgb, var(--ink) 90%, white);
+}
+
+.button.danger {
+  border-color: var(--danger);
+  color: #fff;
+  background: var(--danger);
+}
+
+.button.danger:hover {
+  background: color-mix(in srgb, var(--danger) 86%, var(--ink));
+}
+
+.settings-page label, .settings-page button, .settings-page input, .settings-page select {
+  font-size: 13px;
+}
+
+.settings-page .setting-card {
+  padding: 13px 14px;
+}
+
+.settings-page .preferences {
+  padding-block: 3px;
+}
+
+.preferences > .toggle-row, .preferences > .store-row {
+  gap: 8px;
+  min-height: 43px;
+  padding-block: 5px;
+}
+
+.preferences > :not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+
+.preferences > .language-row .font-select {
+  height: 32px;
+}
+
+.preferences > .auto-update-row {
+  display: grid;
+  grid-template-columns: 1fr 36px;
+  padding-block: 12px;
+}
+
+.auto-update-row p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.preferences > .store-row {
+  padding-block: 12px;
+}
+
+.preferences > .store-row label {
+  margin: 0;
+}
+
+.settings-page .setting-card p {
+  font-size: 12px;
+}
+
+.settings-page .tips-row, .settings-page .skill-setting-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tips-row {
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tips-row .lucide-icon {
+  transform: rotate(-90deg);
+  color: var(--muted);
+}
+
+.tips-row:hover {
+  background: var(--paper-deep);
+  border-color: var(--line-strong);
+}
+
+.skill-setting-card .button {
+  flex-shrink: 0;
+  padding-inline: 10px;
+}
+
+.settings-page .setting-card .toggle-row label {
+  margin: 0;
+}
+
+.settings-page .path-row button {
+  padding-inline: 10px;
+}
+
+.preferences .language-row .font-select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+}

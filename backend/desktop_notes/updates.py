@@ -124,13 +124,11 @@ class UpdateService:
                 return self.state()
             config = self._config_store.config
             now_ms = int(time.time() * 1000)
-            if (
-                not force
-                and config.last_update_check_ms is not None
-                and now_ms - config.last_update_check_ms < CHECK_INTERVAL_MS
-            ):
+            last_attempt = config.last_update_attempt_ms or config.last_update_check_ms
+            if not force and last_attempt is not None and 0 <= now_ms - last_attempt < CHECK_INTERVAL_MS:
                 return self.state()
 
+            self._config_store.update(last_update_attempt_ms=now_ms)
             try:
                 manager = velopack.UpdateManager(velopack.HttpSource(UPDATE_SOURCE_URL))
                 update_info = manager.check_for_updates()
@@ -289,7 +287,7 @@ class UpdateService:
             return self._downloaded_update, self._config_store.config.downloaded_update_version
 
         manager = self._manager
-        if manager is None and force_check:
+        if force_check:
             state = self.check(force=True)
             if state["status"] not in {"available", "error"}:
                 return None, None
@@ -312,13 +310,15 @@ class UpdateService:
                 self._downloaded_update = downloaded
                 return downloaded, version
 
-        if self._update_info is None or force_check:
-            state = self.check(force=force_check)
-            if state["status"] not in {"available", "error"}:
-                return None, None
-            if self._update_info is None and not force_check:
-                state = self.check(force=True)
-                if state["status"] not in {"available", "error"}:
+        if not force_check:
+            config = self._config_store.config
+            last_attempt = config.last_update_attempt_ms or config.last_update_check_ms
+            if config.automatic_update_error_version and last_attempt is not None:
+                if 0 <= int(time.time() * 1000) - last_attempt < CHECK_INTERVAL_MS:
+                    return None, None
+            if self._update_info is None or config.automatic_update_error_version:
+                state = self.check()
+                if state["status"] != "available":
                     return None, None
         manager = self._manager
         update_info = self._update_info

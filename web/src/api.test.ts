@@ -32,8 +32,20 @@ describe("packaged native bridge startup", () => {
     vi.stubEnv("DEV", false);
     vi.useFakeTimers();
     const result = connectApi().then(() => "resolved", () => "rejected");
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(await result).toBe("rejected");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("allows a slow WebView2 cold start within the native window deadline", async () => {
+    vi.stubEnv("DEV", false);
+    vi.useFakeTimers();
+    const result = connectApi().then(() => "connected", () => "timed out");
+    await vi.advanceTimersByTimeAsync(6_250);
+    window.pywebview = { api: { bootstrap: vi.fn() } } as unknown as Window["pywebview"];
+    window.dispatchEvent(new Event("pywebviewready"));
+    expect(await result).toBe("connected");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("connects immediately when pywebview signals readiness", async () => {

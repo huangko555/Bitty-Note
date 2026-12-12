@@ -1,6 +1,7 @@
 import { Schema, type DOMOutputSpec, type NodeSpec } from "prosemirror-model";
 
 import { DEFAULT_HIGHLIGHT_COLOR, isHighlightColor } from "./highlight";
+import { isDate } from "./calendar";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -132,6 +133,24 @@ export const noteSchema = new Schema({
       toDOM: () => ["ul", 0],
     },
     list_item: listItem,
+    date: {
+      attrs: { date: {} },
+      inline: true,
+      group: "inline",
+      atom: true,
+      draggable: true,
+      leafText: (node) => `@${node.attrs.date}`,
+      parseDOM: [{
+        tag: "time[data-note-date]",
+        getAttrs: (dom) => {
+          const date = dom.getAttribute("datetime");
+          return isDate(date) ? { date } : false;
+        },
+      }],
+      toDOM: (node) => [
+        "time", { "data-note-date": "", datetime: node.attrs.date }, `@${node.attrs.date}`,
+      ],
+    },
     html_comment_block: {
       attrs: { source: { default: "" } },
       group: "block",

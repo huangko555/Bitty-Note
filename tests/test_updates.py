@@ -122,6 +122,7 @@ def test_install_downloads_and_hands_off_to_velopack(
 
     service.install()
 
+    assert FakeManager.checks == 1
     assert FakeManager.downloads == 1
     assert FakeManager.restarts == 1
     assert store.config.pending_update_version == "1.1.0"
@@ -293,3 +294,22 @@ def test_disabling_updates_during_final_readiness_check_prevents_restart(tmp_pat
     runtime.prepare_update_restart = prepare
     service.maintain()
     assert FakeManager.restarts == 0
+
+def test_automatic_failures_are_rate_limited_across_restarts(tmp_path, monkeypatch):
+    class OfflineManager(FakeManager):
+        checks = 0
+
+        def check_for_updates(self):
+            type(self).checks += 1
+            raise OSError("offline")
+
+    monkeypatch.setattr(updates.velopack, "HttpSource", lambda url: object())
+    monkeypatch.setattr(updates.velopack, "UpdateManager", OfflineManager)
+    store = make_store(tmp_path)
+    for _ in range(3):
+        updates.UpdateService(store, runtime=FakeRuntime()).maintain()
+    assert OfflineManager.checks == 1
+    assert store.config.last_update_attempt_ms and store.config.last_update_check_ms is None
+    with pytest.raises(UserVisibleError):
+        updates.UpdateService(store).check(force=True)
+    assert OfflineManager.checks == 2

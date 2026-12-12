@@ -9,6 +9,7 @@ import taskLists from "markdown-it-task-lists";
 import {
   DOMParser as ProseMirrorDOMParser,
   Fragment,
+  Mark,
   type Node as ProseMirrorNode,
 } from "prosemirror-model";
 import { MarkdownSerializer } from "prosemirror-markdown";
@@ -18,6 +19,7 @@ import {
   isHighlightColor,
 } from "./highlight";
 import { noteSchema } from "./schema";
+import { inBackticks, isDate } from "./calendar";
 
 const EMPTY_PARAGRAPH_MARKER = "<!-- bitty-empty-line -->";
 const EMPTY_PARAGRAPH_SENTINEL = "BITTY_EMPTY_PARAGRAPH";
@@ -63,7 +65,7 @@ function highlightTokenize(state: StateInline, silent: boolean): boolean {
     const isLastPair = pairIndex === pairCount - 1;
     const ownsColorPrefix = color !== undefined && isLastPair;
     const textMarker = state.push("text", "", 0);
-    textMarker.content = "==";
+    textMarker.content = ownsColorPrefix ? "=={" + color + "}" : "==";
     if (ownsColorPrefix) textMarker.attrSet("data-highlight-color", color);
     const delimiterTokenIndex = state.tokens.length - 1;
     state.delimiters.push({
@@ -143,12 +145,35 @@ const renderer = new MarkdownIt("zero", {
   .use(highlightPlugin)
   .use(taskLists, { enabled: true, label: false });
 
+// Consult block grammar only when indentation or fences could lose information.
+// This distinguishes code from a nested list, even when a code line starts with "-".
+const sourceBlocks = new MarkdownIt("zero").enable(["list", "code", "fence"]);
+
+function containsCode(markdown: string, pattern?: RegExp): boolean {
+  if (!/(?:^|\n)(?:[ \t]*(?:~~~+|```+)| {4}|[ ]*\t)/.test(markdown)) return false;
+  return sourceBlocks.parse(markdown, {}).some(({ type, content }) =>
+    (type === "code_block" || type === "fence") && (!pattern || pattern.test(content)),
+  );
+}
+
 // Explicit paragraphs keep renderer separator newlines out of list text,
 // while preserving the user's spaces and actual line breaks.
 renderer.renderer.rules.paragraph_open = () => "<p>";
 renderer.renderer.rules.paragraph_close = () => "</p>\n";
 renderer.renderer.rules.softbreak = () => "<br>";
 renderer.renderer.rules.hardbreak = () => "<br>";
+
+renderer.inline.ruler.before("text", "note_date", (state, silent) => {
+  if (state.src[state.pos] !== "@") return false;
+  const end = state.pos + 11;
+  const value = state.src.slice(state.pos + 1, end);
+  if (!isDate(value) || /\d/.test(state.src[end] ?? "") || inBackticks(state.src, state.pos)) return false;
+  if (!silent) state.push("note_date", "time", 0).content = value;
+  state.pos = end;
+  return true;
+});
+renderer.renderer.rules.note_date = (tokens, index) =>
+  `<time data-note-date datetime="${tokens[index]!.content}"></time>`;
 
 // The task plugin retains the space after "[ ]" as label text. Remove only
 // that syntax separator before the DOM parser preserves the user's spacing.
@@ -267,6 +292,9 @@ function escapeNoteText(text: string, startOfLine: boolean): string {
       marker === "_" && /\w/.test(line[offset - 1] ?? "") && /\w/.test(line[offset + 1] ?? "")
         ? marker : `\\${marker}`,
     ).replace(/<!--/g, "\\<!--")
+      .replace(/@(\d{4}-\d{2}-\d{2})(?!\d)/g, (marker, date, offset, source) =>
+        isDate(date) && !inBackticks(source, offset) ? `\\${marker}` : marker,
+      )
       .replace(/={2,}(?=\{(?:red|yellow|blue|green)\}|[^\s{=])/g, (markers) =>
         markers.replace(/=/g, "\\="),
       );
@@ -303,7 +331,9 @@ const serializer = new MarkdownSerializer(
       const maxWidth = String(start + node.childCount - 1).length;
       state.renderList(node, " ".repeat(maxWidth + 2), (index) => {
         const value = String(start + index);
-        return `${" ".repeat(maxWidth - value.length)}${value}. `;
+        const checked = node.child(index).attrs.checked;
+        const task = typeof checked === "boolean" ? (checked ? "[x] " : "[ ] ") : "";
+        return `${" ".repeat(maxWidth - value.length)}${value}. ${task}`;
       });
     },
     list_item(state, node) {
@@ -317,12 +347,28 @@ const serializer = new MarkdownSerializer(
     html_comment(state, node) {
       state.text(String(node.attrs.source), false);
     },
+    date(state, node, parent, index) {
+      state.text(node.textContent, false);
+      // A following digit would otherwise merge into the day on reopening.
+      const next = parent.maybeChild(index + 1);
+      if (next?.isText && /^\d/.test(next.text!) && Mark.sameSet(node.marks, next.marks)) {
+        state.text(" ", false);
+      }
+    },
     hard_break(state) {
       state.write("\n");
     },
     text(state, node, parent, index) {
       const startOfLine = index === 0 || parent.child(index - 1).type === noteSchema.nodes.hard_break;
-      state.text(escapeNoteText(node.text ?? "", startOfLine), false);
+      let text = escapeNoteText(node.text ?? "", startOfLine);
+      // Literal ticks on opposite sides of a date must not turn it into code
+      // when the saved note is reopened. Leave complete examples untouched.
+      if (text.includes("`") && (parent.maybeChild(index + 1)?.type === noteSchema.nodes.date
+        || (index > 0 && parent.child(index - 1).type === noteSchema.nodes.date))) {
+        text = text.replace(/`+/g, (run, offset) =>
+          inBackticks(text, offset) ? run : "\\`".repeat(run.length));
+      }
+      state.text(text, false);
     },
   },
   {
@@ -505,8 +551,13 @@ export function serializeMarkdown(doc: ProseMirrorNode): string {
   return markdown && !markdown.endsWith("\n") ? `${markdown}\n` : markdown;
 }
 
-export function parseMarkdown(source: string): MarkdownParseResult {
+function parseRichMarkdown(source: string): MarkdownParseResult {
   const protectedSource = protectComments(normalizeNewlines(source));
+  // The rich schema has no code blocks. Keep examples in source mode instead
+  // of turning their contents into interactive reminders.
+  if (protectedSource.markdown.includes("@") && containsCode(protectedSource.markdown, /@\d{4}-\d{2}-\d{2}/)) {
+    return { mode: "raw", markdown: normalizeNewlines(source), reason: "preserve-source" };
+  }
   const env = protectedSource.env;
   const markdown = protectFoldedMarkers(protectedSource.markdown).replace(
     /^([ \t]*(?:(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?)<!-- bitty-empty-line -->[ \t]*$/gm,
@@ -536,7 +587,24 @@ export function parseMarkdown(source: string): MarkdownParseResult {
   const parsedDoc = noteSchema.topNodeType.createAndFill(null, nodes)
     ?? noteSchema.topNodeType.createAndFill()!;
   const doc = removeEmptyCollapsedStates(parsedDoc);
-  return { mode: "wysiwyg", doc, markdown: serializeMarkdown(doc) };
+  const serialized = serializeMarkdown(doc);
+  // The limited schema cannot preserve all Markdown constructs. Keep code and
+  // unmatched highlights editable as source if parsing would change them.
+  const normalized = normalizeNewlines(source);
+  if (withoutFinalNewlines(serialized) !== withoutFinalNewlines(normalized)) {
+    if (containsCode(protectedSource.markdown) || /==\{(?:red|yellow|blue|green)\}/.test(doc.textContent)) {
+      return { mode: "raw", markdown: normalized, reason: "preserve-source" };
+    }
+  }
+  return { mode: "wysiwyg", doc, markdown: serialized };
+}
+
+export function parseMarkdown(source: string): MarkdownParseResult {
+  try {
+    return parseRichMarkdown(source);
+  } catch {
+    return { mode: "raw", markdown: normalizeNewlines(source), reason: "unsupported-markdown" };
+  }
 }
 
 export function parseSupportedFragment(markdown: string): ProseMirrorNode | null {

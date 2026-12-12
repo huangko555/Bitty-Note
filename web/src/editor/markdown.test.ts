@@ -5,7 +5,49 @@ import { EditorState } from "prosemirror-state";
 import { parseMarkdown, serializeMarkdown } from "./markdown";
 import { noteSchema } from "./schema";
 
+describe("preserving external Markdown", () => {
+  it.each([
+    "    def hello():\n        return 42\n",
+    "       extra indentation\n",
+    "```python\nif ready:\n    run()\n```\n",
+    "~~~text\n  preformatted\n~~~\n",
+    "\treturn value\n",
+  ])("keeps the complete source of indentation-sensitive code %s", (text) => {
+    const parsed = parseMarkdown(text);
+    expect(parsed.markdown).toBe(text);
+  });
+
+  it("retains every character of a highlight without a closing marker", () => {
+    const source = "before =={blue}unfinished\n";
+    const parsed = parseMarkdown(source);
+    expect(parsed.markdown).toBe(source);
+  });
+
+  it("round-trips task states and numbering in an ordered list", () => {
+    const source = "3. [x] ship\n4. [ ] check\n";
+    const parsed = parseMarkdown(source);
+    if (parsed.mode === "raw") throw new Error(parsed.reason);
+    expect(serializeMarkdown(parsed.doc)).toBe(source);
+    expect(parsed.doc.firstChild?.child(0).attrs.checked).toBe(true);
+    expect(parsed.doc.firstChild?.child(1).attrs.checked).toBe(false);
+  });
+});
+
 describe("toolbar Markdown syntax", () => {
+  it("round-trips explicit calendar dates as one inline element in text, marks and tasks", () => {
+    const source = "定于@2028-02-29开会，**@2027-01-02**\n\n- [x] @2026-12-12\n";
+    const parsed = parseMarkdown(source);
+    if (parsed.mode === "raw") throw new Error(parsed.reason);
+    const dates: string[] = [];
+    parsed.doc.descendants((node) => {
+      if (node.isInline && node.isAtom && !node.isText) dates.push(node.textContent);
+    });
+    expect(dates).toEqual(["@2028-02-29", "@2027-01-02", "@2026-12-12"]);
+    expect(serializeMarkdown(parsed.doc)).toBe(source);
+    const reopened = parseMarkdown(serializeMarkdown(parsed.doc));
+    expect(reopened.mode === "wysiwyg" && reopened.doc.eq(parsed.doc)).toBe(true);
+  });
+
   it("renders supported inline formatting as marks", () => {
     const parsed = parseMarkdown(
       "Preview **bold**, *italic* and ==highlighted==.\n\n~~Deleted text.~~\n",
@@ -18,6 +60,42 @@ describe("toolbar Markdown syntax", () => {
     });
 
     expect(marks).toEqual(new Set(["strong", "em", "highlight", "strike"]));
+  });
+
+  it("keeps invalid, escaped and code examples literal when another date is edited", () => {
+    const source = "2026-05-20 @2026-02-29 @0000-01-01 @2026-13-01 @2026-02-111 \\@2027-01-01\n"
+      + "`@2026-03-01` and ``use `@2026-03-02` here`` <!-- @2026-04-01 --> @2026-05-01\n";
+    const parsed = parseMarkdown(source);
+    if (parsed.mode === "raw") throw new Error(parsed.reason);
+    const container = document.createElement("div");
+    container.append(DOMSerializer.fromSchema(noteSchema).serializeFragment(parsed.doc.content));
+    expect(Array.from(container.querySelectorAll("time"), (el) => el.dateTime)).toEqual(["2026-05-01"]);
+    expect(serializeMarkdown(parsed.doc)).toBe(source);
+    for (const code of ["    @2026-01-02\n", "```txt\n@2026-02-01\n```\n", "~~~\n@2026-01-01\n~~~\n"]) {
+      const result = parseMarkdown(code);
+      expect(result.markdown).toBe(code);
+      if (result.mode === "wysiwyg") {
+        result.doc.descendants((node) => { expect(node.type.name).not.toBe("date"); });
+      }
+    }
+  });
+
+  it.each([
+    ["Reminder ` @2026-12-14", "2026-12-14"],
+    ["\\`@2026-12-15\\`", "2026-12-15"],
+    ["`` unmatched `@2026-12-16` then @2026-12-17", "2026-12-17"],
+  ])("recognizes dates outside complete inline code spans in %s after reopening", (line, expected) => {
+    let source = line + "\n";
+    for (let pass = 0; pass < 2; pass++) {
+      const parsed = parseMarkdown(source);
+      if (parsed.mode === "raw") throw new Error(parsed.reason);
+      const dates: string[] = [];
+      parsed.doc.descendants(node => {
+        if (node.type === noteSchema.nodes.date) dates.push(node.attrs.date);
+      });
+      expect(dates).toEqual([expected]);
+      source = serializeMarkdown(parsed.doc);
+    }
   });
 
   it("round-trips highlighted text with double equals markers", () => {
