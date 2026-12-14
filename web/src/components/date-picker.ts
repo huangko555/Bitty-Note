@@ -1,4 +1,4 @@
-import { addDays, dateLabel, isDate, localDay, monthLabel, moveMonth, watchLocalDay } from "../editor/calendar";
+import { addDays, fullDateLabel, isDate, localDay, monthLabel, moveMonth, watchLocalDay } from "../editor/calendar";
 import type { EditorController } from "../editor/editor";
 import { t } from "../i18n";
 import { icon } from "./icons";
@@ -60,7 +60,7 @@ export function createDatePicker({ toolbar, getEditor, locked, beforeOpen }: Dat
     const cells: string[] = [];
     for (let day = 1; day <= last.getUTCDate(); day++) {
       const value = first.slice(0, 8) + String(day).padStart(2, "0");
-      const label = dateLabel(value, today, true);
+      const label = fullDateLabel(value);
       cells.push(`<button type="button" data-day="${value}" aria-label="${label}"
         ${day === 1 ? `style="grid-column:${startColumn}"` : ""}
         ${value === today ? 'aria-current="date"' : ""}

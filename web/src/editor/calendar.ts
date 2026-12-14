@@ -1,4 +1,4 @@
-import { getLanguage } from "../i18n";
+import { getLanguage, t } from "../i18n";
 
 // Dates in a note are calendar days, never timestamps. Use UTC only for
 // arithmetic on these calendar components, so DST cannot change the day count.
@@ -81,19 +81,25 @@ export function monthLabel(date: string): string {
   return new Date(date).toLocaleDateString(getLanguage(), { month: "long", year: "numeric", timeZone: "UTC" });
 }
 
-const englishShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const englishFull = new Intl.DateTimeFormat("en-US", {
   month: "short", day: "numeric", year: "numeric", weekday: "short", timeZone: "UTC",
 });
 
-export function dateLabel(date: string, today: string, full = false): string {
-  const includeYear = full || date.slice(0, 4) !== today.slice(0, 4);
+export function relativeDateLabel(days: number, inactive: boolean): string {
+  if (days < 0) {
+    if (inactive) return t(days === -1 ? "dateOneDayAgo" : "datePast", { count: -days });
+    return t(days === -1 ? "dateOneDayOverdue" : "dateOverdue", { count: -days });
+  }
+  if (days === 0) return t("dateToday");
+  if (days === 1) return t("dateTomorrow");
+  if (days === 2) return t("dateDayAfterTomorrow");
+  return t("dateUpcoming", { count: days });
+}
+
+export function fullDateLabel(date: string): string {
   const day = new Date(date);
   if (getLanguage() === "zh-CN") {
-    const year = includeYear ? `${day.getUTCFullYear()}年` : "";
-    const weekday = full ? ` 周${"日一二三四五六"[day.getUTCDay()]}` : "";
-    return `${year}${day.getUTCMonth() + 1}月${day.getUTCDate()}日${weekday}`;
+    return `${day.getUTCFullYear()}年${day.getUTCMonth() + 1}月${day.getUTCDate()}日 周${"日一二三四五六"[day.getUTCDay()]}`;
   }
-  if (full) return englishFull.format(day);
-  return englishShort.format(day) + (includeYear ? `, ${day.getUTCFullYear()}` : "");
+  return englishFull.format(day);
 }

@@ -103,6 +103,30 @@
   outline-offset: 1px;
 }
 
+.date-tooltip {
+  position: fixed;
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-compact);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 3px 12px rgb(20 20 24 / 16%);
+  font: 600 12px/1.4 "Bitty UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.date-tooltip .lucide-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+
 .format-toolbar .insert-date-button[aria-expanded="true"] {
   background: var(--control-selected-bg);
 }

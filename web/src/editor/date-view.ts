@@ -2,24 +2,21 @@ import { Plugin } from "prosemirror-state";
 import { icon } from "../components/icons";
 import { t } from "../i18n";
 import { changesBlocks } from "./block-changes";
-import { dateLabel, daysUntil, localDay, watchLocalDay } from "./calendar";
+import { daysUntil, fullDateLabel, localDay, relativeDateLabel, watchLocalDay } from "./calendar";
 import { listItemCheckedAt } from "./commands/lists";
+import { createDateTooltip } from "./date-tooltip";
 
 const symbols = {
   overdue: "circleAlert", today: "clock", soon: "calendarDot", later: "calendar", done: "calendar",
 } as const;
 
-function renderDate(element: HTMLTimeElement, today: string, done: boolean): void {
+function renderDate(element: HTMLTimeElement, today: string, done: boolean, struck: boolean): void {
   const date = element.dateTime;
   const days = daysUntil(date, today);
   const state = done ? "done" : days < 0 ? "overdue" : days === 0 ? "today" : days <= 3 ? "soon" : "later";
-  const detail = done ? t("dateCompleted") : days === 0 ? t("dateDueToday")
-    : days < 0 ? t(days === -1 ? "dateOneDayOverdue" : "dateOverdue", { count: -days })
-    : t(days === 1 ? "dateOneDayLeft" : "dateUpcoming", { count: days });
-  const label = state === "today" ? t("dateToday") : dateLabel(date, today);
+  const label = relativeDateLabel(days, done || struck);
   element.dataset.dateState = state;
-  element.title = `${dateLabel(date, today, true)} · ${detail}`;
-  element.setAttribute("aria-label", `${t("changeDate")}, ${element.title}`);
+  element.setAttribute("aria-label", `${t("changeDate")}, ${fullDateLabel(date)} · ${done ? t("dateCompleted") : label}`);
   element.innerHTML = icon(symbols[state]);
   element.append(label);
 }
@@ -28,9 +25,11 @@ function renderDate(element: HTMLTimeElement, today: string, done: boolean): voi
 // a document transaction, update the note's revision or disturb undo history.
 export function createDateViews() {
   const dates = new Set<(force: boolean) => void>();
+  const tooltip = createDateTooltip();
   let day = localDay();
   let stopClock: (() => void) | undefined;
   function refresh(force = true) {
+    tooltip.hide();
     for (const update of dates) update(force);
   }
   const plugin: Plugin<number> = new Plugin({
@@ -51,11 +50,12 @@ export function createDateViews() {
           dom.setAttribute("role", "button");
           dom.setAttribute("aria-haspopup", "dialog");
           dom.tabIndex = 0;
+          const struck = node.marks.some(mark => mark.type.name === "strike");
           const update = (force: boolean) => {
             const pos = getPos();
             if (pos === undefined) return;
             const done = listItemCheckedAt(view.state.doc.resolve(pos)) === true;
-            if (force || (dom.dataset.dateState === "done") !== done) renderDate(dom, day, done);
+            if (force || (dom.dataset.dateState === "done") !== done) renderDate(dom, day, done, struck);
           };
           // Focus and decorations can recreate a view without changing the doc.
           // Paint before attaching it, including the correct parent task state.
@@ -78,11 +78,14 @@ export function createDateViews() {
         },
       },
     },
-    view() {
+    view(view) {
+      tooltip.attach(view.dom);
       return {
         update(view, previous) {
+          if (view.state.doc !== previous.doc) tooltip.hide();
           if (dates.size && plugin.getState(view.state) !== plugin.getState(previous)) refresh(false);
         },
+        destroy: tooltip.destroy,
       };
     },
   });

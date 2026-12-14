@@ -153,6 +153,9 @@ function foldButton(
 
 function foldingDecorations(doc: ProseMirrorNode): DecorationSet {
   const decorations: Decoration[] = [];
+  // Keep the absolutely positioned toggle before the text. At the end it
+  // separates a trailing date from ProseMirror's caret buffer in Chromium.
+  const toggleSpec = { side: -1, marks: [] };
   let topLevelPosition = 0;
   for (let index = 0; index < doc.childCount; index += 1) {
     const node = doc.child(index);
@@ -163,9 +166,9 @@ function foldingDecorations(doc: ProseMirrorNode): DecorationSet {
         { class: "has-fold-toggle" },
       ));
       decorations.push(Decoration.widget(
-        topLevelPosition + node.nodeSize - 1,
+        topLevelPosition + 1,
         foldButton(topLevelPosition, node, hiddenRowCount(node, doc, index)),
-        { side: 1 },
+        toggleSpec,
       ));
       if (node.attrs.collapsed) {
         let hiddenPosition = topLevelPosition + node.nodeSize;
@@ -194,9 +197,9 @@ function foldingDecorations(doc: ProseMirrorNode): DecorationSet {
       },
     ));
     decorations.push(Decoration.widget(
-      position + node.firstChild!.nodeSize,
+      position + 2,
       foldButton(position, node, hiddenRowCount(node, doc)),
-      { side: 1 },
+      toggleSpec,
     ));
     return true;
   });

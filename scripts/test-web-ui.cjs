@@ -7,6 +7,7 @@ const { launch, openFixture, root } = require("./ui-fixture.cjs");
 const output = path.join(root, "tmp", "ui-check");
 fs.mkdirSync(output, { recursive: true });
 const shot = (page, key) => page.screenshot({ path: path.join(output, key + ".png"), animations: "disabled" });
+const nextPaint = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 async function finish(page) {
   assert.deepEqual(page.errors, []);
   await page.close();
@@ -147,6 +148,33 @@ async function inlineDateInput(browser) {
   console.log("Date input, deletion, undo, copy and paste OK");
 }
 
+async function foldedDateCaret(browser) {
+  for (const row of ["- [ ] Parent", "- Parent", "# Parent"]) {
+    const content = row + " @2026-12-14\n" + (row.startsWith("#") ? "\nChild" : "    - Child") + "\n";
+    const page = await openFixture(browser, { content, now: new Date(2026, 11, 12, 9) });
+    const chip = page.locator(".date-chip");
+    await page.locator(".fold-toggle").click();
+    await page.locator(".fold-toggle.is-collapsed").waitFor();
+    const box = await chip.boundingBox();
+    await page.mouse.click(box.x + box.width + 4, box.y + box.height / 2);
+    // Let the editor sync the native selection before typing.
+    await nextPaint(page);
+    await page.keyboard.type("X");
+    assert.equal(await chip.evaluate(el => el.nextSibling?.textContent), "X", row + " click after date");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("End");
+    await page.keyboard.type("Y");
+    assert.equal(await chip.evaluate(el => el.nextSibling?.textContent), "Y", row + " End after date");
+    await page.locator(".fold-toggle").click();
+    await page.waitForFunction(() => window.fixture.notes[0].content.includes("@2026-12-14Y")
+      && !window.fixture.notes[0].content.includes("bitty-folded"));
+    assert.equal(await page.evaluate(() => window.fixture.notes[0].content), content.replace("@2026-12-14", "@2026-12-14Y"));
+    await finish(page);
+  }
+  console.log("Caret after dates in folded tasks, lists and headings OK");
+}
+
 function dateColors(nodes) {
   return nodes.map(node => {
     const { color, backgroundColor } = getComputedStyle(node);
@@ -175,12 +203,28 @@ async function datePicker(browser, language, width, height, theme) {
   await page.evaluate(() => document.fonts.ready);
   assert.deepEqual(await chips.evaluateAll(nodes => nodes.map(n => n.dataset.dateState)),
     ["overdue", "today", "soon", "later", "done"]);
+  assert.deepEqual(await chips.allTextContents(), zh
+    ? ["过期1天", "今天", "后天", "7天后", "2天前"]
+    : ["1 day overdue", "Today", "In 2 days", "In 7 days", "2 days ago"]);
   const colors = await chips.evaluateAll(dateColors);
   assert.equal(new Set(colors.map(([color]) => color)).size, 5, "date states need distinct text colors");
   assert.equal(new Set(colors.map(([, fill]) => fill)).size, 5, "date states need distinct fills");
   assert.ok(await chips.evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().height > 10)));
   await shot(page, key);
+  await chips.nth(2).hover();
+  const hint = page.locator(".date-tooltip");
+  await hint.waitFor();
+  await nextPaint(page);
+  await visible(page, ".date-tooltip");
+  assert.equal(await hint.textContent(), zh ? "2026年12月14日 周一" : "Mon, Dec 14, 2026");
+  assert.ok(await hint.evaluate(el => {
+    const style = getComputedStyle(el);
+    return style.fontFamily.includes("Bitty UI") && document.fonts.check('600 12px "Bitty UI"', el.textContent);
+  }));
+  await shot(page, key + "-hover");
+  assert.ok(await hint.isVisible());
   await add.click();
+  assert.equal(await hint.count(), 0);
   await visible(page, ".date-picker");
   assert.deepEqual(await calendar.locator('[data-offset="0"], [aria-current="date"]').evaluateAll(dateColors),
     [colors[1], colors[1]], "the Today shortcut and calendar day should match the Today chip");
@@ -191,8 +235,12 @@ async function datePicker(browser, language, width, height, theme) {
   await chips.last().click();
   await calendar.locator('[data-month="1"]').click();
   await calendar.locator('[data-day="2027-01-02"]').click();
-  assert.equal(await chips.last().innerText(), zh ? "2027年1月2日" : "Jan 2, 2027");
+  assert.equal(await chips.last().innerText(), zh ? "21天后" : "In 21 days");
+  await chips.last().hover();
+  await hint.waitFor();
+  assert.equal(await hint.textContent(), zh ? "2027年1月2日 周六" : "Sat, Jan 2, 2027");
   await chips.last().click();
+  assert.equal(await hint.count(), 0);
   await page.keyboard.press("Escape");
   assert.equal(await calendar.isVisible(), false);
   await page.waitForFunction(() => window.fixture.notes[0].content.includes("@2027-01-02"));
@@ -488,6 +536,7 @@ async function workflow(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await foldedDateCaret(browser);
     await inlineDateInput(browser);
     await moveDate(browser);
     await datePosition(browser);

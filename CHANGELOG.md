@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.13.0 — 2026-12-14
+
+### English
+
+- Dates now show how many days a task is overdue or how soon it’s due, with labels like “Tomorrow” and “In 3 days”. Hover over a date or focus it with the keyboard to see the full date and weekday.
+- You can now place the cursor and type after a date at the end of a folded list item, task or heading.
+
+### 简体中文
+
+- 便签中的日期现在显示为「过期2天」「今天」「明天」「后天」「3天后」等。鼠标悬停或用键盘聚焦，即可查看完整日期和星期。
+- 修复列表项、任务或标题折叠后，光标无法准确定位到行尾日期后方的问题。
+
 ## v1.12.0 — 2026-12-12
 
 ### English
