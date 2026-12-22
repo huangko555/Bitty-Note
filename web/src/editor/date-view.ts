@@ -1,4 +1,5 @@
 import { Plugin } from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
 import { icon } from "../components/icons";
 import { t } from "../i18n";
 import { changesBlocks } from "./block-changes";
@@ -40,6 +41,16 @@ export function createDateViews() {
       apply: (tr, revision) => changesBlocks(tr) ? revision + 1 : revision,
     },
     props: {
+      decorations({ doc, selection }) {
+        if (selection.empty) return null;
+        const selected: Decoration[] = [];
+        doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+          if (node.type === doc.type.schema.nodes.date) {
+            selected.push(Decoration.node(pos, pos + node.nodeSize, { class: "date-selected" }));
+          }
+        });
+        return DecorationSet.create(doc, selected);
+      },
       nodeViews: {
         date(node, view, getPos) {
           const dom = document.createElement("time");

@@ -107,6 +107,78 @@ async function layout(browser, language, width, height, theme) {
   console.log("Layout", key, "OK");
 }
 
+// Use an isolated transfer so these tests never touch the system clipboard.
+function transferSelection(page, action = "copy") {
+  return page.locator(".ProseMirror").evaluate((el, type) => {
+    const transfer = new DataTransfer();
+    el.dispatchEvent(new ClipboardEvent(type, { clipboardData: transfer, bubbles: true, cancelable: true }));
+    return transfer.getData("text/plain");
+  }, action);
+}
+
+function dateAppearance(nodes) {
+  return nodes.map(node => {
+    const { color, backgroundColor, outline, borderRadius } = getComputedStyle(node);
+    return { color, backgroundColor, outline, borderRadius };
+  });
+}
+
+async function dragSelectDates(browser) {
+  for (const [prefix, dates, theme] of [
+    ["", "@2026-12-13", "light"],
+    ["- [ ] ", "@2026-12-13 @2026-12-14", "dark"],
+    ["# ", "@2026-12-13", "light"],
+  ]) {
+    const page = await openFixture(browser, {
+      content: prefix + "请核对资料 " + dates + "\n", theme, width: 440, fontSize: 18,
+      now: new Date(2026, 11, 12, 9),
+    });
+    const chips = page.locator(".ProseMirror time");
+    const appearance = await chips.evaluateAll(dateAppearance);
+    const left = await chips.first().evaluate(chip => {
+      const range = document.createRange();
+      range.setStart(chip.previousSibling, 1);
+      range.collapse(true);
+      return range.getBoundingClientRect().left;
+    });
+    const box = await chips.last().boundingBox();
+    const right = box.x + box.width + 20, y = box.y + box.height / 2;
+    for (const [start, end] of [[right, left], [left, right]]) {
+      await page.mouse.move(start, y);
+      await page.mouse.down();
+      // Cross the chip gradually. A single jump skips Chromium's intermediate selection changes.
+      await page.mouse.move(end, y, { steps: 24 });
+      await page.mouse.up();
+      await nextPaint(page);
+      const copied = await transferSelection(page);
+      assert.equal(copied.trimEnd(), prefix + "核对资料 " + dates);
+      assert.equal(await page.locator(".date-picker").isVisible(), false);
+      assert.deepEqual(await chips.evaluateAll(dateAppearance), appearance, "selection must preserve the chip");
+      assert.ok(await chips.evaluateAll(nodes => nodes.every(chip => {
+        const backdrop = getComputedStyle(chip, "::before");
+        const selection = getComputedStyle(chip.closest("p, h1"), "::selection");
+        return backdrop.content !== "none" && backdrop.backgroundColor === selection.backgroundColor
+          && Number(backdrop.zIndex) < 0;
+      })), "the text selection should extend behind each date");
+      if (start === right) {
+        await shot(page, theme + "-date-selection" + (prefix === "# " ? "-heading" : ""));
+        await page.keyboard.press("ArrowRight");
+        await nextPaint(page);
+        assert.deepEqual(await chips.evaluateAll(dateAppearance), appearance);
+        assert.ok(await chips.evaluateAll(nodes => nodes.every(chip => getComputedStyle(chip, "::before").content === "none")));
+      } else {
+        assert.equal(await transferSelection(page, "cut"), copied);
+        assert.equal(await chips.count(), 0);
+        assert.equal(await page.locator(".ProseMirror p, .ProseMirror h1").textContent(), "请");
+        await page.keyboard.press("Control+z");
+        assert.equal(await transferSelection(page), copied);
+      }
+    }
+    await finish(page);
+  }
+  console.log("Bidirectional date selection, highlighting, copy, cut and undo OK");
+}
+
 async function inlineDateInput(browser) {
   const page = await openFixture(browser, { content: "Plan", now: new Date(2026, 11, 12, 9) });
   const chips = page.locator(".ProseMirror time");
@@ -120,12 +192,7 @@ async function inlineDateInput(browser) {
   await page.keyboard.press("Control+z");
   assert.equal(await chips.count(), 1, "undo should bring back the whole date");
   await page.keyboard.press("Shift+ArrowLeft");
-  // Use an isolated transfer so this test never touches the system clipboard.
-  const copied = await page.locator(".ProseMirror").evaluate(el => {
-    const transfer = new DataTransfer();
-    el.dispatchEvent(new ClipboardEvent("copy", { clipboardData: transfer, bubbles: true, cancelable: true }));
-    return transfer.getData("text/plain");
-  });
+  const copied = await transferSelection(page);
   assert.equal(copied, "@2026-12-12");
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.getSelection().isCollapsed);
@@ -536,6 +603,7 @@ async function workflow(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await dragSelectDates(browser);
     await foldedDateCaret(browser);
     await inlineDateInput(browser);
     await moveDate(browser);

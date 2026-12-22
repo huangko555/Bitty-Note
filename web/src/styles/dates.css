@@ -46,6 +46,12 @@
   cursor: pointer;
 }
 
+/* Chromium can collapse a backward drag at the zero-width image after a
+   draggable date. Keep the trailing break and all other separators intact. */
+.ProseMirror .date-chip + img.ProseMirror-separator {
+  display: none;
+}
+
 .date-chip .lucide-icon {
   width: 1.06em;
   height: 1.06em;
@@ -98,7 +104,22 @@
   --date-edge: 82%;
 }
 
-.ProseMirror .date-chip:focus-visible, .ProseMirror .date-chip.ProseMirror-selectednode {
+/* Paint the text selection behind the chip, including its side margins. */
+.ProseMirror .date-chip.date-selected::before {
+  content: "";
+  position: absolute;
+  inset: -.06em -.12em -.18em;
+  z-index: -1;
+  background: var(--editor-selection-bg);
+  pointer-events: none;
+}
+
+/* Keep the selection above a surrounding marker's background. */
+.ProseMirror mark.text-highlight:has(.date-selected) {
+  isolation: isolate;
+}
+
+.ProseMirror .date-chip:focus-visible {
   outline: 2px solid var(--date-focus);
   outline-offset: 1px;
 }
