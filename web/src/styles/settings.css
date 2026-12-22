@@ -2,6 +2,22 @@
   padding-bottom: 28px;
 }
 
+.update-status:not(:empty) {
+  margin: -10px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.update-status.warning {
+  color: var(--danger);
+}
+
+[data-theme="dark"] .update-status.warning {
+  color: #ffb1b4;
+}
+
 .setting-card {
   margin-bottom: 10px;
   padding: 16px;

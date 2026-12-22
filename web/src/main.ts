@@ -314,7 +314,7 @@ window.desktopNotesShowHome = () => {
 window.desktopNotesBeginRename = () => titleBar.rename();
 window.desktopNotesShowAuxiliaryLoadFailure = () => showError(new Error(t("noteWindowLoadFailed")));
 window.desktopNotesRefreshUpdateState = () => {
-  void settings.refreshUpdateState(false).catch(() => {});
+  void settings.refreshUpdateState();
 };
 
 function reportUpdateReady(ready: boolean): void {

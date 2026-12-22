@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import os
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from desktop_notes import updates
+from desktop_notes import update_network, updates
 from desktop_notes.config import ConfigStore
 from desktop_notes.errors import UserVisibleError
 
@@ -27,7 +29,7 @@ class FakeManager:
     def get_update_pending_restart(self) -> None:
         return None
 
-    def download_updates(self, _info: object) -> None:
+    def download_updates(self, _info: object, progress_callback) -> None:
         type(self).downloads += 1
 
     def apply_updates_and_restart(self, _info: object) -> None:
@@ -162,7 +164,7 @@ def test_download_failure_has_install_specific_message(
     tmp_path: Path, monkeypatch: object
 ) -> None:
     class DownloadFailingManager(FakeManager):
-        def download_updates(self, _info: object) -> None:
+        def download_updates(self, _info: object, progress_callback) -> None:
             raise OSError("download unavailable")
 
     monkeypatch.setattr(updates.velopack, "HttpSource", lambda _url: object())
@@ -261,13 +263,15 @@ def test_automatic_download_failure_marks_the_version_and_notifies_windows(
     tmp_path: Path, monkeypatch: object
 ) -> None:
     class DownloadFailingManager(FakeManager):
-        def download_updates(self, _info: object) -> None:
+        def download_updates(self, _info: object, progress_callback) -> None:
             raise OSError("download unavailable")
 
     monkeypatch.setattr(updates.velopack, "HttpSource", lambda _url: object())
     monkeypatch.setattr(updates.velopack, "UpdateManager", DownloadFailingManager)
     runtime = FakeRuntime()
     service = updates.UpdateService(make_store(tmp_path), runtime=runtime)
+    notifications = []
+    runtime.notify_update_state_changed = lambda: notifications.append(service.state()["status"])
 
     service.maintain()
 
@@ -276,7 +280,7 @@ def test_automatic_download_failure_marks_the_version_and_notifies_windows(
         "available_version": "1.1.0",
         "auto_update": True,
     }
-    assert runtime.notifications == 1
+    assert notifications == ["downloading", "error"]
 
 
 def test_disabling_updates_during_final_readiness_check_prevents_restart(tmp_path, monkeypatch):
@@ -313,3 +317,120 @@ def test_automatic_failures_are_rate_limited_across_restarts(tmp_path, monkeypat
     with pytest.raises(UserVisibleError):
         updates.UpdateService(store).check(force=True)
     assert OfflineManager.checks == 2
+
+
+def test_manual_actions_share_background_download_instead_of_queueing(tmp_path, monkeypatch):
+    started, finish = threading.Event(), threading.Event()
+
+    class SlowManager(FakeManager):
+        downloads = restarts = 0
+
+        def download_updates(self, info, progress_callback):
+            type(self).downloads += 1
+            progress_callback(45)
+            started.set()
+            assert finish.wait(5)
+
+    monkeypatch.setattr(updates.velopack, "UpdateManager", SlowManager)
+    service = updates.UpdateService(make_store(tmp_path), runtime=FakeRuntime())
+    worker = threading.Thread(target=service.maintain)
+    worker.start()
+    try:
+        assert started.wait(2)
+        for result in (service.check(force=True), service.install()):
+            assert result == dict(status="downloading", progress=45, available_version="1.1.0", auto_update=True)
+        assert worker.is_alive()
+    finally:
+        finish.set()
+        worker.join(2)
+    assert service.state()["downloaded"] is True
+    assert SlowManager.downloads == 1 and SlowManager.restarts == 0
+    service.install()
+    assert SlowManager.downloads == SlowManager.restarts == 1
+
+
+def test_transient_failure_retries_once_and_timeout_allows_manual_retry(tmp_path, monkeypatch):
+    class TimeoutManager(FakeManager):
+        checks = 0
+
+        def check_for_updates(self):
+            type(self).checks += 1
+            if type(self).checks <= 2:
+                raise RuntimeError("Network error: Http error: timeout: global")
+            return self.info
+
+    monkeypatch.setattr(updates.velopack, "UpdateManager", TimeoutManager)
+    service = updates.UpdateService(make_store(tmp_path))
+    with pytest.raises(UserVisibleError, match="timed out"):
+        service.check(force=True)
+    assert TimeoutManager.checks == 2 and service.state()["status"] == "error"
+    assert service.check(force=True)["status"] == "available"
+    assert TimeoutManager.checks == 3
+
+
+def test_late_download_is_reused_without_surprise_restart(tmp_path, monkeypatch):
+    clock = FakeClock()
+
+    class StalledManager(FakeManager):
+        downloads = restarts = 0
+
+        def download_updates(self, info, progress_callback):
+            type(self).downloads += 1
+            progress_callback(35)
+            clock.advance(updates.DOWNLOAD_STALL_SECONDS + 1)
+            progress_callback(100)
+
+    monkeypatch.setattr(updates.velopack, "UpdateManager", StalledManager)
+    runtime = FakeRuntime()
+    service = updates.UpdateService(make_store(tmp_path), runtime=runtime, clock=clock)
+    assert service.install()["downloaded"] is True
+    assert runtime.prepared == []
+    assert StalledManager.restarts == 0
+    service.install()
+    assert StalledManager.downloads == StalledManager.restarts == 1
+
+
+def test_retry_keeps_slow_download_alive_while_progress_changes(tmp_path, monkeypatch):
+    clock = FakeClock()
+
+    class RetryManager(FakeManager):
+        downloads = restarts = 0
+
+        def download_updates(self, info, progress_callback):
+            type(self).downloads += 1
+            if self.downloads == 1:
+                raise RuntimeError("Network error: Http error: io: unexpected end of file")
+            for percent in (25, 50, 75, 100):
+                clock.advance(60)
+                progress_callback(percent)
+
+    monkeypatch.setattr(updates.velopack, "UpdateManager", RetryManager)
+    service = updates.UpdateService(make_store(tmp_path), runtime=FakeRuntime(), clock=clock)
+    service.install()
+    assert RetryManager.downloads == 2 and RetryManager.restarts == 1
+
+
+def test_update_proxy_respects_overrides_and_restores_environment(monkeypatch):
+    for key in list(os.environ):
+        if key.lower().endswith("_proxy"):
+            monkeypatch.delenv(key)
+    request = update_network.urllib.request
+    monkeypatch.setattr(request, "getproxies_registry", lambda: {"https": "http://localhost:1234"})
+    monkeypatch.setattr(request, "proxy_bypass_registry", lambda host: False)
+    seen = []
+
+    def fail():
+        seen.append(os.environ.get("HTTPS_PROXY"))
+        raise RuntimeError("package verification failed")
+
+    with pytest.raises(RuntimeError, match="verification"):
+        update_network.request_update(fail)
+    assert seen == ["http://localhost:1234"] and "HTTPS_PROXY" not in os.environ
+    monkeypatch.setenv("HTTPS_PROXY", "http://localhost:9876")
+    assert update_network.request_update(lambda: os.environ.get("HTTPS_PROXY")) == "http://localhost:9876"
+    monkeypatch.delenv("HTTPS_PROXY")
+    monkeypatch.setenv("NO_PROXY", "github.com")
+    assert update_network.request_update(lambda: os.environ.get("HTTPS_PROXY")) is None
+    monkeypatch.delenv("NO_PROXY")
+    monkeypatch.setattr(request, "proxy_bypass_registry", lambda host: True)
+    assert update_network.request_update(lambda: os.environ.get("HTTPS_PROXY")) is None

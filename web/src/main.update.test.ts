@@ -62,6 +62,76 @@ describe("available update interaction", () => {
     document.body.replaceChildren();
   });
 
+  async function openSettings(state: UpdateState, overrides: Partial<DesktopApi>) {
+    connectApi.mockResolvedValue({
+      bootstrap: vi.fn().mockResolvedValue({ ...bootstrap, config: { ...bootstrap.config }, update_state: state }),
+      getAlwaysOnTop: vi.fn().mockResolvedValue(false),
+      getUpdateState: vi.fn().mockResolvedValue(state),
+      ...overrides,
+    } as DesktopApi);
+    await import("./main");
+    await vi.waitFor(() => expect(document.querySelector('[data-action="settings"]')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-action="settings"]')!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    return document.querySelector<HTMLButtonElement>('[data-action="update"]')!;
+  }
+
+  it("ends a stuck check, accepts a retry and ignores the late original response", async () => {
+    const idle: UpdateState = { status: "idle", available_version: null, auto_update: false };
+    let finish!: (result: UpdateState) => void;
+    const checkUpdate = vi.fn().mockImplementationOnce(() => new Promise<UpdateState>(resolve => {
+      finish = resolve;
+    })).mockResolvedValue(bootstrap.update_state);
+    const button = await openSettings(idle, { checkUpdate });
+    button.click();
+    expect(button.disabled).toBe(true);
+    expect(document.querySelector(".update-status")?.textContent).toContain("Checking");
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(button.disabled).toBe(false);
+    expect(document.querySelector(".update-status")?.textContent).toContain("timed out");
+    button.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+    finish(idle);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(button.title).toBe("Update");
+    expect(button.classList.contains("has-update")).toBe(true);
+  });
+
+  it("tracks shared download progress, resets the stall timer and stops polling when ready", async () => {
+    let state: UpdateState = { ...bootstrap.update_state, status: "downloading", progress: 20 };
+    const getUpdateState = vi.fn(async () => state);
+    const installUpdate = vi.fn();
+    const button = await openSettings(state, { getUpdateState, installUpdate });
+    button.click();
+    expect(installUpdate).not.toHaveBeenCalled();
+    expect(button.title).toContain("20%");
+    await vi.advanceTimersByTimeAsync(60_000);
+    state = { ...state, progress: 75 };
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(button.disabled).toBe(true);
+    expect(document.querySelector(".update-status")?.textContent).toContain("75%");
+    state = { ...bootstrap.update_state, downloaded: true };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(button.disabled).toBe(false);
+    expect(document.querySelector(".update-status")?.textContent).toContain("v1.1.3 is ready");
+    getUpdateState.mockClear();
+    await vi.advanceTimersByTimeAsync(100_000);
+    expect(getUpdateState).not.toHaveBeenCalled();
+  });
+
+  it("restores the button when a download and its progress query both stop responding", async () => {
+    const button = await openSettings(bootstrap.update_state, {
+      installUpdate: () => new Promise(() => {}),
+      getUpdateState: () => new Promise(() => {}),
+    });
+    button.click();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(button.disabled).toBe(false);
+    expect(button.title).toBe("Retry update");
+    expect(document.querySelector(".update-status")?.textContent).toContain("No download progress");
+  });
+
   it("shows a persistent download state and restores the available state after failure", async () => {
     let rejectInstall!: (error: Error) => void;
     const installUpdate = vi.fn(() => new Promise<UpdateState>((_resolve, reject) => {
@@ -88,16 +158,21 @@ describe("available update interaction", () => {
     expect(updateButton.disabled).toBe(true);
     expect(updateButton.classList.contains("is-downloading")).toBe(true);
     expect(updateButton.classList.contains("has-update")).toBe(false);
-    expect(document.querySelector(".toast")?.textContent).toBe("Downloading update, please wait");
+    expect(document.querySelector(".update-status")?.textContent).toBe("Downloading update, please wait");
 
     rejectInstall(new Error("network failed"));
     await vi.waitFor(() => expect(updateButton.disabled).toBe(false));
 
     expect(updateButton.classList.contains("is-downloading")).toBe(false);
     expect(updateButton.classList.contains("has-update")).toBe(true);
-    expect(document.querySelector(".toast")?.textContent).toBe(
-      "Automatic update failed. Please download it manually from GitHub",
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(document.querySelector(".update-status.warning")?.textContent).toBe(
+      "Update failed. Check your network or proxy and retry.",
     );
+    expect(document.querySelector(".toast")).toBeNull();
+    expect(updateButton.title).toBe("Retry update");
+    updateButton.click();
+    expect(installUpdate).toHaveBeenCalledTimes(2);
   }, 10_000);
 
   it("keeps the Microsoft Store update flow unchanged", async () => {

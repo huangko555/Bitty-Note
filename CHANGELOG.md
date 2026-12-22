@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.13.2 — 2026-12-22
+
+### English
+
+- GitHub updates now use your Windows manual proxy settings when no explicit HTTPS or all-protocol proxy is set. The updater retries a failed connection once.
+- Settings shows download progress and tells you when an update is ready to install. Checking for updates during a background download now shows its progress immediately.
+- If a check times out or a download stalls, you can retry from Settings. If an older version can't reach GitHub, download and run the v1.13.2 installer once to get this fix.
+
+### 简体中文
+
+- GitHub 版更新器现在会在未单独指定 HTTPS 或全局代理时使用 Windows 手动代理设置。连接失败后会自动重试一次。
+- 设置页会显示下载百分比，并在下载完成后提示可重启安装。后台下载期间点击检查更新，可直接查看当前进度。
+- 检查超时或下载长时间没有进展时，可在设置页重试。如果旧版仍无法连接 GitHub，请手动下载并运行 v1.13.2 安装包，以获得这次修复。
+
 ## v1.13.1 — 2026-12-22
 
 ### English

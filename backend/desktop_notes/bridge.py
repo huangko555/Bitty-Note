@@ -213,13 +213,13 @@ class DesktopBridge:
             self._require_window().set_title(text("Bitty", "小记"))
         return {"language": resolved}
 
-    def get_update_state(self) -> dict[str, str | bool | None]:
+    def get_update_state(self) -> dict[str, str | int | None]:
         return self._updates.state()
 
-    def check_update(self, force: bool = False) -> dict[str, str | bool | None]:
+    def check_update(self, force: bool = False) -> dict[str, str | int | None]:
         return self._updates.check(force)
 
-    def install_update(self) -> dict[str, str | bool | None]:
+    def install_update(self) -> dict[str, str | int | None]:
         return self._updates.install()
 
     def set_auto_update(self, enabled: bool) -> dict[str, bool]:

@@ -42,7 +42,9 @@ export type LanguagePreference = AppLanguage | "system";
 export type TextHighlightColor = "red" | "yellow" | "blue" | "green";
 
 export interface UpdateState {
-  status: "idle" | "available" | "error" | "unsupported" | "store";
+  status: "idle" | "available" | "error" | "unsupported" | "store" | "checking" | "downloading";
+  progress?: number | null;
+  downloaded?: boolean;
   available_version: string | null;
   auto_update: boolean;
 }

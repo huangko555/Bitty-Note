@@ -1,6 +1,6 @@
 import type { AppConfig, UpdateState } from "../types";
 import { escapeHtml, icon } from "../components/icons";
-import { showError, showToast, errorMessage } from "../components/toast";
+import { showError, showToast } from "../components/toast";
 import { setLanguage, t } from "../i18n";
 import { labelControls, type PageTools } from "./common";
 
@@ -20,7 +20,8 @@ export function createSettings({
 
   function updateButtonText(): string {
     if (updateState.status === "store") return t("storeUpdates");
-    return ["available", "error"].includes(updateState.status) ? t("update") : t("checkUpdate");
+    if (updateState.status === "error") return t("retryUpdate");
+    return updateState.status === "available" ? t("update") : t("checkUpdate");
   }
 
   function updateNeedsAttention(): boolean {
@@ -71,7 +72,7 @@ export function createSettings({
     if (notifiedUpdateVersion === notification) return;
     if (state.status === "error") {
       notifiedUpdateVersion = notification;
-      showToast(t("updateFailed"), "warning");
+      if (!document.querySelector(".update-status")) showToast(t("updateFailed"), "warning");
       return;
     }
     if (state.status !== "available" || config.auto_update) return;
@@ -79,15 +80,131 @@ export function createSettings({
     showToast(t("updateAvailable", { version: state.available_version }));
   }
 
-  async function refreshUpdateState(force = false): Promise<UpdateState> {
-    updateState = await (force ? api.checkUpdate(true) : api.getUpdateState());
-    config.auto_update = updateState.auto_update;
+  let requestId = 0;
+  let snapshotId = 0;
+  let manual = false;
+  let poll: number | undefined;
+  let deadline: number | undefined;
+  let failure = "";
+
+  function busy(state: UpdateState): boolean {
+    return state.status === "checking" || state.status === "downloading";
+  }
+
+  function renderUpdate(): void {
     syncUpdateIndicators();
-    const updateButton = document.querySelector<HTMLElement>(".update-button");
-    updateButton?.setAttribute("aria-label", updateButtonText());
-    updateButton?.setAttribute("title", updateButtonText());
-    if (!force) showAvailableUpdateOnce(updateState);
-    return updateState;
+    const button = document.querySelector<HTMLButtonElement>(".settings-page .update-button");
+    const status = document.querySelector<HTMLElement>(".settings-page .update-status");
+    window.clearTimeout(poll);
+    if (!button || !status) return;
+    const { progress, available_version, downloaded } = updateState;
+    const checking = updateState.status === "checking";
+    const downloading = updateState.status === "downloading";
+    const message = downloading && downloaded ? t("updateRestarting")
+      : checking ? t("checkingUpdate")
+      : downloading ? (progress == null ? t("downloadingUpdate") : t("updateProgress", { percent: progress }))
+      : failure || (updateState.status === "error" ? t("updateRetry")
+        : downloaded && available_version ? t("updateReady", { version: available_version }) : "");
+    if (status.textContent !== message) status.textContent = message;
+    status.classList.toggle("warning", updateState.status === "error");
+    button.disabled = manual || busy(updateState);
+    button.classList.toggle("is-checking", checking);
+    button.classList.toggle("is-downloading", downloading);
+    button.title = busy(updateState) ? message : updateButtonText();
+    button.setAttribute("aria-label", button.title);
+    if (busy(updateState)) {
+      poll = window.setTimeout(() => {
+        if (button.isConnected) void refreshUpdateState();
+      }, 500);
+    }
+  }
+
+  // Limit silence, not total transfer time. A slow download can keep progressing.
+  function setState(state: UpdateState): void {
+    const changed = state.status !== updateState.status || state.progress !== updateState.progress;
+    updateState = state;
+    config.auto_update = state.auto_update;
+    if (!busy(state) || (!manual && !document.querySelector(".settings-page"))) {
+      window.clearTimeout(deadline);
+      deadline = undefined;
+    } else if (changed || deadline === undefined) {
+      window.clearTimeout(deadline);
+      const checking = state.status === "checking";
+      deadline = window.setTimeout(() => {
+        if (!manual && !document.querySelector(".settings-page")) {
+          deadline = undefined;
+          return;
+        }
+        ++requestId;
+        ++snapshotId;
+        manual = false;
+        failure = t(checking ? "updateTimeout" : "updateStalled");
+        setState({ ...updateState, status: "error" });
+      }, checking ? 45_000 : 90_000);
+    }
+    renderUpdate();
+  }
+
+  async function refreshUpdateState(): Promise<void> {
+    const id = ++snapshotId;
+    try {
+      const state = await api.getUpdateState();
+      // A manual action owns its final result. Polls only report intermediate progress.
+      if (id !== snapshotId) return;
+      if (manual && !busy(state)) {
+        renderUpdate();
+        return;
+      }
+      failure = "";
+      setState(state);
+      if (!manual) showAvailableUpdateOnce(state);
+    } catch {
+      if (id === snapshotId && busy(updateState)) renderUpdate();
+    }
+  }
+
+  async function runUpdate(): Promise<void> {
+    if (manual || busy(updateState)) return;
+    const previous = updateState;
+    const store = previous.status === "store";
+    const install = !!previous.available_version && ["available", "error"].includes(previous.status);
+    const id = ++requestId;
+    ++snapshotId;
+    manual = true;
+    failure = "";
+    if (store) renderUpdate();
+    else setState({ ...previous, status: install ? "downloading" : "checking", progress: null });
+    try {
+      const state = await (store || install ? api.installUpdate() : api.checkUpdate(true));
+      if (id !== requestId) return;
+      ++snapshotId;
+      setState(state);
+      if (store) showToast(t("storeOpened"));
+      else if (busy(state)) return;
+      else if (state.status === "unsupported") showToast(t("updateUnavailable"), "warning");
+      else if (state.status === "available" && state.available_version) {
+        if (!install) showToast(t("updateAvailable", { version: state.available_version }));
+      } else if (state.status === "idle") {
+        const demo = import.meta.env.DEV && (import.meta.env.VITE_UPDATE_DEMO === "1"
+          || new URLSearchParams(window.location.search).get("update-demo") === "1");
+        showToast(demo && install ? t("updateSucceeded", { version: previous.available_version! }) : t("upToDate"));
+      }
+    } catch (error) {
+      if (id !== requestId) return;
+      ++snapshotId;
+      if (store) {
+        showError(error);
+        return;
+      }
+      failure = error instanceof Error && error.name === "UserVisibleError" ? error.message : t("updateRetry");
+      setState({ ...previous, status: "error" });
+      if (!document.querySelector(".update-status")) showToast(failure, "warning");
+    } finally {
+      if (id === requestId) {
+        manual = false;
+        renderUpdate();
+      }
+    }
   }
 
   async function renderSettings(): Promise<void> {
@@ -104,6 +221,7 @@ export function createSettings({
           <button class="button compact-button github-button" data-action="github" aria-label="${t("openGithub")}" title="${t("openGithub")}">${icon("github")}</button>
         </div>
       </div>
+      <div class="update-status" role="status"></div>
       <section class="setting-card preferences">
         <div class="toggle-row language-row">
           <label for="language-select">${t("language")}</label>
@@ -200,9 +318,7 @@ export function createSettings({
         showError(error);
       }
     });
-    const showSettingsStatus = (message: string, kind: "info" | "warning" = "info") => {
-      showToast(message, kind);
-    };
+
     main.querySelector('[data-action="browse"]')?.addEventListener("click", async () => {
       try {
         const selected = await api.chooseDirectory();
@@ -240,62 +356,7 @@ export function createSettings({
         openDirectoryButton.disabled = false;
       }
     });
-    const updateButton = main.querySelector<HTMLButtonElement>('[data-action="update"]')!;
-    updateButton.addEventListener("click", async () => {
-      const installingAvailableUpdate = ["available", "error"].includes(updateState.status);
-      updateButton.disabled = true;
-      try {
-        if (updateState.status === "store") {
-          await api.installUpdate();
-          showSettingsStatus(t("storeOpened"));
-          return;
-        }
-        if (["available", "error"].includes(updateState.status)) {
-          const installedVersion = updateState.available_version;
-          updateButton.setAttribute("aria-label", t("downloadingUpdate"));
-          updateButton.setAttribute("title", t("downloadingUpdate"));
-          updateButton.classList.add("is-downloading");
-          document.querySelectorAll(".update-indicator").forEach((element) => {
-            element.classList.remove("has-update");
-          });
-          showSettingsStatus(t("downloadingUpdate"));
-          updateState = await api.installUpdate();
-          const updateDemoEnabled = import.meta.env.DEV && (
-            import.meta.env.VITE_UPDATE_DEMO === "1"
-            || new URLSearchParams(window.location.search).get("update-demo") === "1"
-          );
-          if (updateDemoEnabled && installedVersion) {
-            document.querySelectorAll(".update-indicator").forEach((element) => {
-              element.classList.remove("has-update");
-            });
-            showSettingsStatus(t("updateSucceeded", { version: installedVersion }));
-          } else if (updateState.status !== "available") {
-            showSettingsStatus(t("upToDate"));
-          }
-          return;
-        }
-        updateButton.setAttribute("aria-label", t("checkingUpdate"));
-        updateButton.setAttribute("title", t("checkingUpdate"));
-        updateButton.classList.add("is-checking");
-        const state = await refreshUpdateState(true);
-        if (state.status === "available" && state.available_version) {
-          showSettingsStatus(t("updateAvailable", { version: state.available_version }));
-        } else if (state.status === "unsupported") {
-          showSettingsStatus(t("updateUnavailable"), "warning");
-        } else {
-          showSettingsStatus(t("upToDate"));
-        }
-      } catch (error) {
-        showSettingsStatus(installingAvailableUpdate ? t("updateFailed") : errorMessage(error), "warning");
-      } finally {
-        updateButton.classList.remove("is-checking");
-        updateButton.classList.remove("is-downloading");
-        syncUpdateIndicators();
-        updateButton.setAttribute("aria-label", updateButtonText());
-        updateButton.setAttribute("title", updateButtonText());
-        updateButton.disabled = false;
-      }
-    });
+    main.querySelector('[data-action="update"]')!.addEventListener("click", runUpdate);
     main.querySelector('[data-action="github"]')?.addEventListener("click", async () => {
       try {
         await api.openProjectHomepage();
@@ -346,6 +407,9 @@ export function createSettings({
     });
     shell.append(main);
     labelControls(main);
+    if (busy(updateState)) setState(updateState);
+    else renderUpdate();
+    if (!manual && updateState.status !== "store") void refreshUpdateState();
     main.scrollTop = scrollTop;
     attachOverlayScrollbar(main);
   }
