@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.13.1 — 2026-12-22
+
+### English
+
+- You can now drag left from the space after a date at the end of a line to select the date and the text before it. The selection highlight extends behind the date, preserving its color and shape.
+
+### 简体中文
+
+- 修复了从行尾日期右侧的空白处向左拖动时，无法选中日期和前方文字的问题。选区底色会延伸到日期背后，日期保留原有的颜色和形状。
+
 ## v1.13.0 — 2026-12-14
 
 ### English
