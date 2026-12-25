@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.14.1 — 2026-12-25
+
+### English
+
+- Use `bitty-note-cli.exe --help` for examples, `switch -h` for command help and `--version` for the local version. Invalid arguments now include a usage hint.
+- The Bitty Note Skill follows your existing task lists and checks for late edits when switching weeks. Window and formatting details load only when needed.
+
+### 简体中文
+
+- 用 `bitty-note-cli.exe --help` 查看示例，`switch -h` 查看切换用法，`--version` 查询本地版本。参数有误时会提示如何查看帮助。
+- 精简 Bitty Note Skill，沿用现有清单，换周后复核刚保存的修改。窗口和格式说明改为按需读取。
+
 ## v1.14.0 — 2026-12-25
 
 ### English

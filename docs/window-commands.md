@@ -4,11 +4,22 @@ Use the installed `%LOCALAPPDATA%\BittyNote\current\bitty-note-cli.exe`, the Sto
 
 ```powershell
 $cli = "$env:LOCALAPPDATA\BittyNote\current\bitty-note-cli.exe"
+& $cli --help
+& $cli switch -h
+& $cli --version
 & $cli list
 & $cli open "Old.md"
 & $cli switch --from "Old.md" --to "New.md"
 & $cli close "New.md"
 ```
+
+## Help and version (1.14.1+)
+
+`--help` and `-h` print plain text with examples. Put a command before the flag to see just that command. Help follows the Windows display language (Chinese or English) and uses UTF-8 when redirected. `--version` returns the local CLI build as JSON, for example `{"ok": true, "version": "1.14.1"}`. Neither query connects to the app. Both exit with code 0.
+
+Missing or invalid arguments still return `INVALID_ARGUMENT` and exit code 1. The JSON now includes a `hint` and, when invoked without arguments, a short `usage`. Version 1.14.0 supports the window operations below but treats help and version flags as invalid.
+
+## Window operations
 
 Supply direct, active Markdown filenames only. No paths, archived notes, creation or force-close options. File contents remain in the configured notes directory. A single JSON object on stdout and exit code zero confirm success.
 

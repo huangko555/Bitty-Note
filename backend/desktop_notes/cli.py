@@ -1,6 +1,7 @@
 """Console entry point for the four window operations."""
 from __future__ import annotations
 
+import io
 import json
 import re
 import subprocess
@@ -8,7 +9,34 @@ import sys
 import time
 from pathlib import Path, PureWindowsPath
 
-from . import window_ipc as ipc
+from . import __version__, window_ipc as ipc
+from .config import system_language
+
+
+_COMMANDS = {
+    "list": ("list", "List open note windows without starting the app.", "列出已打开的便签窗口，不启动应用。"),
+    "open": ('open "Plan.md"', "Open a note or focus its window.", "打开已有便签。如果已打开，切换到原窗口。"),
+    "switch": (
+        'switch --from "Old.md" --to "New.md"',
+        "Save and switch in place. An open target keeps both windows. A closed source opens the target.",
+        "保存后在原窗口切换。目标已打开时保留两窗，原窗口未打开时直接打开目标。",
+    ),
+    "close": ('close "Plan.md"', "Save and close the window. Keep the file.", "保存后关闭窗口，保留便签文件。"),
+}
+
+
+def help_text(command: str | None, language: str) -> str:
+    chinese = language == "zh-CN"
+    lines = [f"Bitty Note CLI {__version__}", ""]
+    for key in ([command] if command else _COMMANDS):
+        example, english, localized = _COMMANDS[key]
+        lines.extend([f"  bitty-note-cli.exe {example}", f"    {localized if chinese else english}"])
+    if command != "list":
+        lines.extend(["", "请使用保存目录中的 .md 文件名，不含路径。"
+                      if chinese else "Use active .md filenames without paths."])
+    if not command:
+        lines.extend(["", "  bitty-note-cli.exe [command] --help  (-h)", "  bitty-note-cli.exe --version"])
+    return "\n".join(lines)
 
 
 def valid_request(request: object) -> bool:
@@ -80,12 +108,27 @@ def execute(request: dict) -> dict:
 
 
 def main() -> int:
+    args = sys.argv[1:]
+    command = args[0] if args and args[0] in _COMMANDS else None
+    if args and args[-1] in ("-h", "--help") and (len(args) == 1 or (len(args) == 2 and command)):
+        # Windows pipes otherwise use the local ANSI code page, unlike the console.
+        if isinstance(sys.stdout, io.TextIOWrapper) and not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding="utf-8")
+        print(help_text(command, system_language()))
+        return 0
+    if args == ["--version"]:
+        print(json.dumps({"ok": True, "version": __version__}))
+        return 0
     try:
-        result = execute(parse(sys.argv[1:]))
+        result = execute(parse(args))
     except (OSError, ValueError):
         result = {"ok": False, "error": "APP_UNAVAILABLE"}
     if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
         result = {"ok": False, "error": "APP_UNAVAILABLE"}
+    if result.get("error") == "INVALID_ARGUMENT":
+        result["hint"] = f"bitty-note-cli.exe {command} --help" if command else "bitty-note-cli.exe --help"
+        if not args:
+            result["usage"] = f"bitty-note-cli.exe <{'|'.join(_COMMANDS)}>"
     print(json.dumps(result, ensure_ascii=True))
     return 0 if result.get("ok") is True else 1
 

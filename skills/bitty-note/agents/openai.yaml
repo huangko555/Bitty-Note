@@ -1,7 +1,7 @@
 interface:
   display_name: "Bitty Note"
-  short_description: "使用 AI 管理本地 Bitty Note 记录与待办"
-  default_prompt: "使用 $bitty-note 按照我当前使用的语言管理 Bitty Note。"
+  short_description: "记录和查找本地便签，整理待办，打开、切换或关闭便签窗口"
+  default_prompt: "用 $bitty-note 按项目列出我当前还没完成的待办。"
 
 policy:
   allow_implicit_invocation: false
