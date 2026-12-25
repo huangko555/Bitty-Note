@@ -13,4 +13,6 @@ Assert-GitHubArtifacts -Directory $ArtifactDirectory -Version $version
 $setup = Join-Path $ArtifactDirectory "BittyNote-$version-win-Setup.exe"
 if (!(& $Driver -Action Start | ConvertFrom-Json).ready) { throw 'Guest not ready' }
 if ($CheckInput) { & $Driver -Action CheckInput }
-& $Driver -Action DesktopScript -Source "$PSScriptRoot\vm-guest.ps1" -Files @($setup, "$PSScriptRoot\native-test.ps1") -Arguments @($version) -TimeoutSec 360
+& $Driver -Action DesktopScript -Source "$PSScriptRoot\vm-guest.ps1" -Files @(
+    $setup, "$PSScriptRoot\native-test.ps1", "$PSScriptRoot\test-cli-e2e.ps1"
+) -Arguments @($version) -TimeoutSec 360

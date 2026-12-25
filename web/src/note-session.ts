@@ -43,6 +43,7 @@ export class NoteSession {
     );
   }
   get saving(): boolean { return this.pendingSave !== null || this.pendingMutation !== null; }
+  get mutating(): boolean { return this.pendingMutation !== null; }
   get locked(): boolean { return this.blocked; }
 
   load(note: OpenedNote | null, renderedContent = note?.content ?? ""): void {

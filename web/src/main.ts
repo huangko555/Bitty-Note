@@ -269,6 +269,7 @@ async function closeApplication(): Promise<void> {
 
 declare global {
   interface Window {
+    desktopNotesCommand?: (current: string, target: string | null) => Promise<string>;
     desktopNotesRequestClose?: () => void;
     desktopNotesRefreshHome?: () => void;
     desktopNotesPreferences?: (preferences: Partial<AppConfig>) => void;
@@ -280,6 +281,28 @@ declare global {
 }
 
 window.desktopNotesRequestClose = () => void closeApplication();
+let composing = false;
+window.addEventListener("compositionstart", () => { composing = true; }, true);
+window.addEventListener("compositionend", () => { composing = false; }, true);
+window.desktopNotesCommand = async (current, target) => {
+  if (windowRole !== "note" || noteSession.note?.name !== current || composing || noteSession.mutating) {
+    return "WINDOW_BUSY";
+  }
+  if (noteSession.locked) return actions.saveError;
+  if (app.inert || closing || actions.busy || document.querySelector(".modal-backdrop, .title-rename-input")) {
+    return "WINDOW_BUSY";
+  }
+  try {
+    if (target === null) {
+      await closeApplication();
+      return noteSession.locked ? actions.saveError : "closing";
+    }
+    const result = await actions.switchTo(target);
+    return noteSession.locked ? actions.saveError : result;
+  } catch (error) {
+    return error instanceof Error && error.name === "NoteNotFoundError" ? "NOTE_NOT_FOUND" : "APP_UNAVAILABLE";
+  }
+};
 window.desktopNotesPreferences = (preferences) => {
   const languageChanged = preferences.language && preferences.language !== config.language;
   Object.assign(config, preferences);

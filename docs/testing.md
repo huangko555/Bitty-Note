@@ -28,6 +28,7 @@ npm.cmd run build
 脚本在宿主机核验整套产物，只向虚拟机传输安装包和测试脚本，核对 SHA-256 后
 在登录桌面静默安装。遇到现有安装或运行实例时停止。它复用本项目的隔离配置，
 验证已安装程序恢复唯一的中文环境便签窗口、产生就绪日志并保持响应，然后关闭测试实例。
+接着通过安装目录里的命令行工具在另一份隔离配置中运行窗口命令测试。
 返回的 JSON 包含任务编号和文件摘要。超时后先查原任务状态，避免重复安装。
 
 虚拟机会保持运行，保留安装和测试日志供检查。收集所需证据后，按授权范围关机并
@@ -67,6 +68,7 @@ node .\scripts\benchmark-web.cjs
 ```powershell
 $exe = (Resolve-Path -LiteralPath '.\dist\Bitty-Note\Bitty-Note.exe').Path
 & '.\scripts\test-close-e2e.ps1' -ExecutablePath $exe
+& '.\scripts\test-cli-e2e.ps1' -CliPath (Join-Path (Split-Path -Parent $exe) 'bitty-note-cli.exe')
 & '.\scripts\test-multiwindow-e2e.ps1' -ExecutablePath $exe
 & '.\scripts\test-pin-e2e.ps1' -ExecutablePath $exe -PinOnly
 & '.\scripts\test-taskbar-toggle-e2e.ps1' -ExecutablePath $exe

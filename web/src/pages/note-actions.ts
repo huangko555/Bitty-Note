@@ -35,10 +35,13 @@ export function noteActions({
   }
 
   async function switchTo(name: string) {
+    let result = "SAVE_FAILED";
     await transition(async (note) => {
       const next = await api.switchNote(note.name, name);
       if (next) await show(next, false);
+      result = next ? "switched" : "focused";
     });
+    return result;
   }
 
   function saveAs(recovery = false) {
@@ -142,7 +145,11 @@ export function noteActions({
     }
   }
 
-  return { switchTo, saveAs, showIssue, reopenIssue, get busy() { return busy; } };
+  return {
+    switchTo, saveAs, showIssue, reopenIssue,
+    get busy() { return busy; },
+    get saveError() { return issue?.kind === "conflict" ? "SAVE_CONFLICT" : "SAVE_FAILED"; },
+  };
 }
 
 export function readOnlyBody(note: OpenedNote): HTMLElement {

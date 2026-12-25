@@ -37,10 +37,24 @@ exe = EXE(
     disable_windowed_traceback=False,
 )
 
+cli_analysis = Analysis(["run_cli.py"], pathex=["backend"], noarchive=False)
+cli = EXE(
+    PYZ(cli_analysis.pure),
+    cli_analysis.scripts,
+    [],
+    exclude_binaries=True,
+    name="bitty-note-cli",
+    icon="assets/app-icon.ico",
+    console=True,
+)
+
 bundle = COLLECT(
     exe,
+    cli,
     analysis.binaries,
     analysis.datas,
+    cli_analysis.binaries,
+    cli_analysis.datas,
     strip=False,
     upx=False,
     name="Bitty-Note",

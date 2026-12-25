@@ -5,7 +5,7 @@ import logging
 import re
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -34,6 +34,8 @@ class WindowSession:
     state_saver: Any = None
     update_ready: bool = False
     loading: bool = False
+    initialized: threading.Event = field(default_factory=threading.Event)
+    closed: threading.Event = field(default_factory=threading.Event)
 
 
 class WindowCoordinator:
@@ -70,6 +72,8 @@ class WindowCoordinator:
     def register(self, session: WindowSession, *, refresh_titles: bool = True) -> None:
         with self._lock:
             self._sessions[session.session_id] = session
+            if not session.loading:
+                session.initialized.set()
             if session.note_name:
                 key = self._key(session.note_name)
                 self._reservations.pop(key, None)
@@ -82,12 +86,26 @@ class WindowCoordinator:
             session = self._sessions.get(session_id)
             if session is not None:
                 session.loading = False
+                session.initialized.set()
+
+    def note_windows(self) -> list[WindowSession]:
+        with self._lock:
+            return list(self._auxiliary_sessions_locked())
+
+    def note_window(self, name: str) -> WindowSession | None:
+        with self._lock:
+            owner = self._note_owners.get(self._key(name))
+            session = self._sessions.get(owner) if owner else None
+            return session if session and session.role == "note" else None
 
     def unregister(self, session_id: str) -> None:
         close_main: WindowSession | None = None
         with self._lock:
             self._focus_editor.discard(session_id)
             session = self._sessions.pop(session_id, None)
+            if session:
+                session.closed.set()
+                session.initialized.set()
             if session and session.note_name:
                 key = self._key(session.note_name)
                 if self._note_owners.get(key) == session_id:

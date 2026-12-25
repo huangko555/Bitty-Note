@@ -11,6 +11,7 @@ import traceback
 import webview
 
 from desktop_notes import main as app
+from desktop_notes.cli import execute
 from desktop_notes.config import system_language
 from desktop_notes.platform_windows import is_window_topmost, set_window_topmost
 from desktop_notes.window_coordinator import WindowCoordinator
@@ -108,6 +109,27 @@ def main():
             print("PASS rescheduled dates and checked states survived save as without shifting dates", flush=True)
             print("PASS original saved, copy byte-identical, window handle/bounds/pin preserved", flush=True)
             assert pin_matches(True)
+            # Submit through the real pipe before the debounce can save the edit.
+            trial = notes / "本周 01.md"
+            trial.write_text("---\nbitty-background: sky\n---\n# 本周\n", encoding="utf-8")
+            window.evaluate_js("window.desktopNotesBeginRename()")
+            wait_for(lambda: window.evaluate_js("!!document.querySelector('.title-rename-input')"), "rename draft")
+            assert execute({"command": "close", "name": copy.name})["error"] == "WINDOW_BUSY"
+            assert execute({"command": "switch", "from": copy.name, "to": trial.name})["error"] == "WINDOW_BUSY"
+            window.evaluate_js("""document.querySelector('.title-rename-input').dispatchEvent(
+                new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))""")
+            click(window, '.ProseMirror input[type="checkbox"]')
+            result = execute({"command": "switch", "from": copy.name, "to": trial.name})
+            assert result.get("action") == "switched", result
+            assert title_is(window, trial.name) and is_window_topmost(window)
+            assert before == (window.native.Handle.ToInt64(), window.x, window.y, window.width, window.height)
+            assert b"1. [ ] Read" in copy.read_bytes() and original.read_bytes() == data
+            assert window.evaluate_js('document.querySelector(".app-shell").dataset.noteBackground') == "sky"
+            status = execute({"command": "list"})
+            assert status["windows"] == [{"name": trial.name, "alwaysOnTop": True}], status
+            assert execute({"command": "switch", "from": trial.name, "to": copy.name})["ok"]
+            assert title_is(window, copy.name)
+            print("PASS CLI switch flushed draft and preserved native handle, position, size and pin", flush=True)
             click(window, "#window-pin-button")
             wait_for(lambda: pin_matches(False), "unpin after saving as a new note")
             print("PASS unpin cleared both the title toggle and the native topmost flag", flush=True)
@@ -201,6 +223,17 @@ def main():
                 assert json.loads(store.path.read_text(encoding="utf-8"))["language"] == preference
                 assert title_is(other.window, original.name) and original.read_bytes() == data
             print("PASS language preference saved and applied to open notes without altering files", flush=True)
+            # An external writer and a local edit disagree. No window command
+            # may discard either version or dismiss the editor's conflict UI.
+            original.write_bytes(b"# Edited externally\n")
+            click(other.window, '.ProseMirror input[type="checkbox"]')
+            command = {"command": "switch", "from": original.name, "to": trial.name}
+            assert execute(command)["error"] == "SAVE_CONFLICT"
+            assert execute({"command": "close", "name": original.name})["error"] == "SAVE_CONFLICT"
+            assert session(original.name) is other and title_is(other.window, original.name)
+            assert original.read_bytes() == b"# Edited externally\n"
+            assert other.window.evaluate_js("!!document.querySelector('.modal-backdrop')")
+            print("PASS switch and close preserved both sides of a conflicting edit", flush=True)
             success = True
         except BaseException:
             traceback.print_exc()

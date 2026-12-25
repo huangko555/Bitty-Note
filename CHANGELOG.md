@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.14.0 — 2026-12-25
+
+### English
+
+- Local agents can list, open, switch and safely close note windows with `bitty-note-cli.exe`. Switching reuses the window and saves edits first.
+- Update the Bitty Note Skill to use window commands and keep your existing task lists, including weekly notes. For example, ask your agent to switch last week's window to this week's note.
+
+### 简体中文
+
+- 本机助理可通过 `bitty-note-cli.exe` 查询、打开、切换和安全关闭便签窗口。切换时先保存编辑内容，保留原窗口的位置、大小和置顶状态。
+- 更新 Bitty Note Skill 后，可以直接让助理「把上周便签换成本周的」。助理会沿用已有的待办组织方式，支持按周维护清单。
+
 ## v1.13.2 — 2026-12-22
 
 ### English

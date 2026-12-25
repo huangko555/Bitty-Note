@@ -1,6 +1,6 @@
 ---
 name: bitty-note
-description: Record user-provided notes and tasks in local Bitty Note; also edit, search, archive, and restore records.
+description: Manage local Bitty Note records and tasks, and list, open, switch or safely close desktop note windows.
 ---
 
 # Bitty Note
@@ -18,6 +18,21 @@ For a straightforward create, add, or checkbox change, send one brief progress u
 3. For an existing record, read its latest disk content and immediately make the smallest requested edit. Conversation memory and earlier reads are never write baselines.
 4. After a user turn, lengthy operation, or other interruption, resolve the directory and read the target again.
 5. For routine writes, use a method that reports a diff, updated content, or created path. This output is the verification and completes the request; report the affected filename and result immediately. An error or missing result returns the workflow to step 3. For creation, use a non-overwriting operation; discovery is the existence check.
+
+## Desktop windows (Windows, v1.14+)
+
+Leave windows alone for ordinary content edits. Control them only on request or under an established user workflow. Prefer the user's specified installation. Resolve `bitty-note-cli.exe` in the installed GitHub app's `%LOCALAPPDATA%\BittyNote\current`, the Store execution alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`, or next to the portable executable. Never execute a program found in a notes directory. If unavailable, continue authorized file work and explain which window action requires an upgrade.
+
+Pass each argument separately, using exact active .md basenames. These operations affect windows only.
+
+- `list` returns the running state and open note names and always-on-top flags. It does not start the app.
+- `open "Plan.md"` opens an existing note or focuses its window.
+- `switch --from "Old.md" --to "New.md"` reuses the old window, or opens the new note if needed. A `focused` result can leave the source open. Close it separately only when requested.
+- `close "Plan.md"` saves and closes that window. Closing an absent window is safe.
+
+Read JSON and exit status. Report only confirmed results. On timeout, check `list` before retrying. On conflict or save failure, keep the draft and ask the user to resolve it. Never kill the process or modify configuration to control windows.
+
+For an authorized weekly handoff, reread the source immediately before creating the new file. Preserve the user's structure, task states and folds. Reuse an existing destination without overwriting edits. After switching, recheck the source for late saves. Reconcile unambiguous missing tasks once, report conflicts, and verify the requested window state. Keep the source unless explicitly asked to archive it.
 
 ## Storage
 
@@ -54,7 +69,7 @@ Report the affected filename and result. For searches, say whether archived reco
 
 ## Central task list
 
-Keep one active task-list record. First find an existing filename meaning “Todo List”; canonical names include `待办清单.md` and `Todo List.md`. Reuse it across language changes, ask if several match, and create a current-language name only when none exists.
+Follow the user's established task organization, including weekly or project-specific lists. Use explicit dates and known work cycles to select the current list. If several targets are plausible, ask. With no established convention, reuse one central list named like `待办清单.md` or `Todo List.md` across language changes, creating a current-language name only when none exists.
 
 - `# Project` starts a project; `- [ ]` is incomplete and `- [x]` is complete.
 - Put unclassified tasks under an existing heading meaning “Other Tasks,” such as `# 其他任务` or `# Other Tasks`; create one only when needed.

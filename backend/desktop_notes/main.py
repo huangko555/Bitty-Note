@@ -4,8 +4,6 @@ import ctypes
 import ctypes.wintypes
 import json
 import logging
-import os
-import re
 import sys
 import threading
 import time
@@ -36,13 +34,14 @@ from .platform_windows import (
 )
 from .updates import UpdateService
 from .window_coordinator import WindowCoordinator, WindowSession
+from .window_commands import dispatch
+from .window_ipc import MUTEX as SINGLE_INSTANCE_MUTEX_NAME, instance_suffix as _instance_suffix, start_server
 
 
 # Each window creates its own WebView2 surface. The first also starts .NET.
 FIRST_RUNTIME_TIMEOUT_SECONDS = 60.0
 NOTE_RUNTIME_TIMEOUT_SECONDS = 30.0
 PAGE_LOAD_TIMEOUT_SECONDS = 30.0
-SINGLE_INSTANCE_MUTEX_NAME = "Local\\Bitty.Singleton"
 SHOW_MAIN_EVENT_NAME = "Local\\Bitty.ShowMain"
 
 
@@ -324,17 +323,6 @@ def _visible_window_bounds(
     return physical_x, physical_y, width, height
 
 
-def _instance_suffix() -> str:
-    """Scope native smoke tests to their disposable profile, leaving normal installs unchanged."""
-    token = os.environ.get("BITTY_TEST_INSTANCE", "")
-    if not re.fullmatch(r"[0-9a-f]{32}", token):
-        return ""
-    profile = local_config_path().parent.parent
-    if profile.name == token and profile.parent.name == "native-e2e":
-        return f".Test.{token}"
-    return ""
-
-
 def _single_instance() -> tuple[object, object | None] | None:
     if sys.platform != "win32":
         return object(), None
@@ -350,7 +338,8 @@ def _single_instance() -> tuple[object, object | None] | None:
     handle = create_mutex(None, False, SINGLE_INSTANCE_MUTEX_NAME + suffix)
     if not handle or ctypes.windll.kernel32.GetLastError() == 183:
         if activation_event:
-            ctypes.windll.kernel32.SetEvent(activation_event)
+            if "--cli-start" not in sys.argv:
+                ctypes.windll.kernel32.SetEvent(activation_event)
         if handle:
             ctypes.windll.kernel32.CloseHandle(handle)
         if activation_event:
@@ -715,11 +704,22 @@ def main() -> None:
             raise
 
     coordinator.set_auxiliary_factory(create_auxiliary)
+    command_idle = None
 
     def restore_notes_or_show_main() -> None:
+        nonlocal command_idle
         install_webview_recovery(window)
         if not _restore_open_note_windows(bridge, coordinator):
-            coordinator.show_main()
+            if "--cli-start" in sys.argv:
+                # Avoid flashing the home page on cold open. Recover if the
+                # initiating client died or its target couldn't be opened.
+                fallback = threading.Timer(5, coordinator.show_main_if_no_auxiliaries)
+                fallback.daemon = True
+                fallback.start()
+            else:
+                coordinator.show_main()
+        if sys.platform == "win32":
+            command_idle = start_server(lambda request: dispatch(coordinator, request))
         _watch_for_main_window_requests(activation_event, coordinator)
         if velopack_build:
             update_service.start()
@@ -743,6 +743,8 @@ def main() -> None:
     )
     window.events.shown += lambda: install_webview_recovery(window, bridge.window_failed)
     webview.start(gui="edgechromium", debug=False, private_mode=True)
+    if command_idle is not None:
+        command_idle.wait(3)
     update_service.stop()
 
     if sys.platform == "win32" and isinstance(instance, int):

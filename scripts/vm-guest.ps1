@@ -11,7 +11,7 @@ $installDir = Join-Path $env:LOCALAPPDATA 'BittyNote'
 if ((Test-Path -LiteralPath $installDir) -or (Get-Process -Name 'Bitty-Note' -ErrorAction SilentlyContinue)) {
     throw 'Clean installation requires a fresh guest. Existing installation or process left intact.'
 }
-$installer = Start-Process -FilePath $setup.FullName -ArgumentList '--silent' -PassThru
+$installer = Start-Process -FilePath $setup.FullName -ArgumentList '--silent' -WindowStyle Hidden -PassThru
 if (!$installer.WaitForExit(90000)) { throw 'Installer still running. Inspect the guest before continuing.' }
 if ($installer.ExitCode -ne 0) { throw "Installer exited with $($installer.ExitCode)" }
 $exe = Get-Item -LiteralPath "$installDir\current\Bitty-Note.exe"
@@ -28,3 +28,4 @@ try {
     Close-BittyFixture $fixture $process
     if ($process -and !$process.HasExited) { throw 'Test process still running' }
 }
+& "$env:VMTEST_INPUT\test-cli-e2e.ps1" -CliPath "$installDir\current\bitty-note-cli.exe" -FixtureScript "$env:VMTEST_INPUT\native-test.ps1"

@@ -20,3 +20,15 @@ def test_pyinstaller_build_embeds_the_windows_manifest() -> None:
     spec = (PROJECT_ROOT / "bitty.spec").read_text(encoding="utf-8")
 
     assert 'manifest="packaging/Bitty-Note.manifest"' in spec
+
+
+def test_store_alias_launches_the_console_client() -> None:
+    root = ElementTree.parse(PROJECT_ROOT / "packaging" / "AppxManifest.xml.template")
+    desktop = "{http://schemas.microsoft.com/appx/manifest/desktop/windows10/4}"
+    app = root.find(".//{*}Application")
+    assert app.get(desktop + "SupportsMultipleInstances") == "true"
+    extension = app.find(".//{*}Extension[@Category='windows.appExecutionAlias']")
+    assert extension.get("Executable") == r"Bitty-Note\bitty-note-cli.exe"
+    alias = extension.find("{*}AppExecutionAlias")
+    assert alias.get(desktop + "Subsystem") == "console"
+    assert alias.find("{*}ExecutionAlias").get("Alias") == "bitty-note-cli.exe"

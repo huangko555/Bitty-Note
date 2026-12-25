@@ -126,6 +126,42 @@ describe("note persistence under asynchronous operations", () => {
     return document.querySelector<HTMLButtonElement>(selector)!;
   }
 
+  it("switches only after saving the current edit and refuses stale commands", async () => {
+    const pending = deferred<SaveResult>();
+    vi.mocked(api.saveNote).mockReturnValueOnce(pending.promise);
+    vi.mocked(api.switchNote).mockResolvedValue({ ...note, name: "新周.md", background: "mint" });
+    captured.onChange("latest");
+    const switchResult = window.desktopNotesCommand!(note.name, "新周.md");
+    expect(api.switchNote).not.toHaveBeenCalled();
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("WINDOW_BUSY");
+    pending.resolve(saved("rev2"));
+    expect(await switchResult).toBe("switched");
+    expect(api.switchNote).toHaveBeenCalledWith(note.name, "新周.md");
+    expect(document.querySelector(".app-shell")?.getAttribute("data-note-background")).toBe("mint");
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("WINDOW_BUSY");
+    expect(api.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("keeps drafts on conflict for both remote switch and close", async () => {
+    captured.onChange("unsaved");
+    vi.mocked(api.saveNote).mockResolvedValue({ ...saved("rev2"), status: "conflict", external_content: "external" });
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("SAVE_CONFLICT");
+    expect(await window.desktopNotesCommand!(note.name, "Next.md")).toBe("SAVE_CONFLICT");
+    expect(api.switchNote).not.toHaveBeenCalled();
+    expect(api.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("leaves IME composition intact and saves before remote close", async () => {
+    window.dispatchEvent(new Event("compositionstart"));
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("WINDOW_BUSY");
+    expect(api.closeWindow).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("compositionend"));
+    captured.onChange("输入");
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("closing");
+    expect(api.saveNote).toHaveBeenCalledBefore(vi.mocked(api.closeWindow));
+    expect(api.closeWindow).toHaveBeenCalledOnce();
+  });
+
   it("coalesces scroll pauses and saves the latest reading position only once on blur or close", async () => {
     const scroller = document.querySelector<HTMLElement>(".editor-host")!;
     for (const offset of [32, 64, 96]) {
@@ -306,8 +342,15 @@ describe("note persistence under asynchronous operations", () => {
     title.click(); title.click();
     const input = document.querySelector<HTMLInputElement>(".title-rename-input")!;
     input.value = "Renamed";
+    expect(await window.desktopNotesCommand!(note.name, "Other.md")).toBe("WINDOW_BUSY");
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("WINDOW_BUSY");
+    expect(input.isConnected).toBe(true);
+    expect(input.value).toBe("Renamed");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await vi.waitFor(() => expect(api.renameNote).toHaveBeenCalledOnce());
+    expect(await window.desktopNotesCommand!(note.name, null)).toBe("WINDOW_BUSY");
+    expect(api.closeWindow).not.toHaveBeenCalled();
+    expect(api.switchNote).not.toHaveBeenCalled();
     captured.onChange("typed during rename");
     renamed.resolve({ ...note, name: "Renamed.md" });
     await vi.advanceTimersByTimeAsync(500);

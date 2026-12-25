@@ -29,6 +29,10 @@ The repository now includes the [Bitty Note Skill](./skills/bitty-note). It tell
 
 The Skill does not add a chat window to the app or move your notes into another database. Bitty-Note remains the everyday interface for reading and editing, while the Agent uses the Skill to work with the same Markdown files.
 
+With version 1.14 and the updated Skill, ask your agent to open a list or switch last week's window to this week's note. Bitty Note saves edits first and keeps the window's position, size and always-on-top state. A save conflict stops the switch. Recording a task alone leaves your windows alone.
+
+See [window commands and results](./docs/window-commands.md) for integration details.
+
 ## How they work together
 
 <p align="center">

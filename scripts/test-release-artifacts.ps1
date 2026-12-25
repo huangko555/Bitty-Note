@@ -27,7 +27,10 @@ function New-TestArchive([string]$Path, [string[]]$Names) {
 }
 
 $clean = Join-Path $fixture 'clean.msix'
-$files = @('Bitty-Note/Bitty-Note.exe', 'Bitty-Note/_internal/dist/web/index.html')
+$files = @('Bitty-Note/Bitty-Note.exe', 'Bitty-Note/_internal/dist/web/index.html', 'Bitty-Note/bitty-note-cli.exe')
+$missingCli = Join-Path $fixture 'missing-cli.msix'
+New-TestArchive $missingCli $files[0..1]
+Assert-Rejected { Assert-AppArchive -Path $missingCli -AppRoot 'Bitty-Note' }
 New-TestArchive $clean $files
 Assert-AppArchive -Path $clean -AppRoot 'Bitty-Note'
 $dirty = Join-Path $fixture 'dirty.msix'
@@ -67,7 +70,7 @@ $items = foreach ($i in 0..2) {
         [IO.File]::WriteAllText($path, $types[$i])
     } else {
         $prefix = if ($i -eq 1) { 'lib/app' } else { 'current' }
-        New-TestArchive $path @("$prefix/Bitty-Note.exe", "$prefix/_internal/dist/web/index.html")
+        New-TestArchive $path @("$prefix/Bitty-Note.exe", "$prefix/bitty-note-cli.exe", "$prefix/_internal/dist/web/index.html")
     }
     @{ Type = $types[$i]; RelativeFileName = $names[$i] }
 }

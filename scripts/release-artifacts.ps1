@@ -26,7 +26,7 @@ function Assert-AppArchive {
                 throw "WebView2 data found in $Path. Rebuild from a clean output directory."
             }
         }
-        foreach ($file in @('Bitty-Note.exe', '_internal/dist/web/index.html')) {
+        foreach ($file in @('Bitty-Note.exe', 'bitty-note-cli.exe', '_internal/dist/web/index.html')) {
             $entry = $zip.GetEntry("$AppRoot/$file")
             if (!$entry -or !$entry.Length) { throw "Missing or empty $file in $Path." }
         }
