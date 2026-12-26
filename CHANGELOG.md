@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.15.0 — 2026-12-26
+
+### English
+
+- Hover over a note’s title bar to pin it or open the menu on the left, and minimize or close it on the right. Closing saves your edits and keeps the note in Home.
+- Today stands out with a soft apricot background and a solid orange clock. The date picker uses the same colors in light and dark themes.
+- When an assistant or another editor saves changes, idle notes refresh without taking focus. Rich text mode briefly highlights new or changed text.
+- In **Settings → Use notes with AI**, edit your optional `AGENTS.md` preferences or install the bundled Skill for Codex in one click. Existing files are preserved.
+- A robot icon marks `AGENTS.md` in Home and Quick open. Hover over it for an example. The Skill reads your preferences before working with notes and updates them only on request.
+- Choose **Copy file path** in the note menu to share a note’s location. **Save as new note**, **Make a copy** and **Copy file path** now have distinct icons.
+
+### 简体中文
+
+- 鼠标移到便签标题栏，左侧可置顶或打开菜单，右侧可最小化或直接关闭。关闭前会自动保存，便签仍保留在主页。
+- 「今天」改用杏橙色和实心时钟，在待办里更容易找到。日历中的当天和「今天」按钮也会随深浅主题使用对应配色。
+- AI 助手或其他编辑器保存修改后，空闲便签会自动刷新，不抢焦点。富文本中新增或改写的文字会短暂高亮。
+- 在「设置 → 用 AI 管理便签」中，可以编辑可选的 `AGENTS.md`，也可以一键为 Codex 安装随附的 Skill。已有文件不会被覆盖。
+- 主页和快速打开用机器人图标标出 `AGENTS.md`，悬停可查看便签约定示例。Skill 会先读取约定，只有你要求时才会修改。
+- 便签菜单新增「复制文件路径」。「另存为新便签」「创建副本」和「复制文件路径」使用不同图标，更容易区分。
+
 ## v1.14.1 — 2026-12-25
 
 ### English

@@ -2,6 +2,7 @@ import { escapeHtml, icon, type IconName } from "../components/icons";
 import { showError } from "../components/toast";
 import { t } from "../i18n";
 import type { NoteSummary } from "../types";
+import { noteListTitle } from "./common";
 
 interface CardActions {
   open(name: string): Promise<void>;
@@ -24,7 +25,7 @@ function cardControls(name: string, archived: boolean): string {
         ${button("delete", t("deleteNote", { name }), "trash", true)}
       </div>`
     : `<div class="note-card-end"><div class="note-actions">
-        ${button("copy", t("copyNote", { name }), "copy", false)}
+        ${button("copy", t("copyNote", { name }), "files", false)}
         ${button("archive", t("archiveNote", { name }), "archive", false)}
         ${button("more", t("noteActions", { name }), "more", false)}
       </div></div>`;
@@ -32,10 +33,12 @@ function cardControls(name: string, archived: boolean): string {
 
 function card(note: NoteSummary, archived: boolean, deferControls: boolean): string {
   const { name } = note;
+  const title = noteListTitle(name, archived);
   const label = escapeHtml(t(archived ? "readOnly" : "openNote", { name }));
+  const hint = title.hint ? ` aria-description="${escapeHtml(title.hint)}" title="${escapeHtml(title.hint)}"` : "";
   const summary = `<div class="note-open ${archived ? "archived-note-summary" : "note-summary"}"
-      data-command="open" role="button" tabindex="0" aria-label="${label}">
-    <strong>${escapeHtml(name.replace(/\.md$/i, ""))}</strong>
+      data-command="open" role="button" tabindex="0" aria-label="${label}"${hint}>
+    <strong>${title.html}</strong>
     <span>${escapeHtml(note.preview || t("emptyNote"))}</span>
   </div>`;
   return `<article class="note-card${archived ? " archived-note-card" : ""}" data-name="${escapeHtml(name)}"

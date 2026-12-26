@@ -6,6 +6,7 @@ analysis = Analysis(
     binaries=[],
     datas=[
         ("dist/web", "dist/web"),
+        ("skills/bitty-note", "skills/bitty-note"),
         ("web/src/assets/fonts/OFL-FuzzyBubbles.txt", "licenses"),
         ("web/src/assets/fonts/OFL-SarasaGothic.txt", "licenses"),
         ("web/src/assets/fonts/OFL-SmileySans.txt", "licenses"),

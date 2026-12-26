@@ -221,6 +221,20 @@ h1 {
   gap: 4px;
 }
 
+.note-open .agent-guide-badge, .note-window-menu-note-title .agent-guide-badge {
+  display: inline-flex;
+  margin-inline-start: 6px;
+  vertical-align: -3px;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+}
+
+.agent-guide-badge .lucide-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.9;
+  pointer-events: none;
+}
+
 .note-open strong {
   overflow: hidden;
   text-overflow: ellipsis;

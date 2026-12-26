@@ -99,6 +99,7 @@ describe("note persistence under asynchronous operations", () => {
       switchNote: vi.fn(),
       saveNote: vi.fn().mockResolvedValue(saved("revision-2")),
       openNote: vi.fn().mockResolvedValue({ ...note }),
+      changedNote: vi.fn().mockResolvedValue(null),
       renameNote: vi.fn(),
       setUpdateReady: vi.fn().mockResolvedValue(undefined),
       windowReady: vi.fn().mockResolvedValue(undefined),
@@ -126,6 +127,48 @@ describe("note persistence under asynchronous operations", () => {
     return document.querySelector<HTMLButtonElement>(selector)!;
   }
 
+  function poll() {
+    const timer = vi.mocked(window.setInterval).mock.calls.find(([, delay]) => delay === 1200)!;
+    (timer[0] as () => void)();
+  }
+
+  it("refreshes idle windows silently and preserves the reading position", async () => {
+    document.querySelector<HTMLElement>(".editor-host")!.scrollTop = 124;
+    vi.mocked(api.changedNote).mockResolvedValueOnce({ ...note, content: "Updated", revision: "external" });
+    poll();
+    await vi.waitFor(() => expect(document.querySelector(".ProseMirror")!.textContent).toBe("Updated"));
+    expect(document.querySelector(".editor-host")!.scrollTop).toBe(124);
+    expect(document.querySelector(".toast")).toBeNull();
+    poll();
+    expect(api.changedNote).toHaveBeenLastCalledWith(note.name, "external");
+    expect(api.saveNote).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh during composition or replace edits begun during a background read", async () => {
+    window.dispatchEvent(new CompositionEvent("compositionstart"));
+    poll();
+    expect(api.changedNote).not.toHaveBeenCalled();
+    window.dispatchEvent(new CompositionEvent("compositionend"));
+    const pending = deferred<OpenedNote>();
+    vi.mocked(api.changedNote).mockReturnValueOnce(pending.promise);
+    poll();
+    expect(api.changedNote).toHaveBeenCalledOnce();
+    captured.onChange("user draft");
+    pending.resolve({ ...note, content: "Updated", revision: "external" });
+    await vi.advanceTimersByTimeAsync(401);
+    expect(captured.renders).toBe(1);
+    expect(vi.mocked(api.saveNote).mock.calls[0]![1]).toBe("user draft");
+  });
+
+  it("copies the absolute path of the active note only", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    button("#note-menu-button").click();
+    button('[data-action="copy-path"]').click();
+    expect(writeText).toHaveBeenCalledWith("C:\\Notes\\Startup.md");
+    expect(api.saveNote).not.toHaveBeenCalled();
+  });
+
   it("switches only after saving the current edit and refuses stale commands", async () => {
     const pending = deferred<SaveResult>();
     vi.mocked(api.saveNote).mockReturnValueOnce(pending.promise);
@@ -149,6 +192,27 @@ describe("note persistence under asynchronous operations", () => {
     expect(await window.desktopNotesCommand!(note.name, "Next.md")).toBe("SAVE_CONFLICT");
     expect(api.switchNote).not.toHaveBeenCalled();
     expect(api.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it("saves pending edits before a single title-bar close, even on a double click", async () => {
+    captured.onChange("last edit");
+    const close = button("#window-close-button");
+    close.click();
+    close.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.mocked(api.saveNote).mock.calls[0]![1]).toBe("last edit");
+    expect(api.saveNote).toHaveBeenCalledBefore(vi.mocked(api.closeWindow));
+    expect(api.closeWindow).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the note open for retry when the title-bar close cannot save", async () => {
+    vi.mocked(api.saveNote).mockRejectedValueOnce(new Error("read-only file"));
+    captured.onChange("unsaved edit");
+    button("#window-close-button").click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.closeWindow).not.toHaveBeenCalled();
+    expect(api.cancelClose).toHaveBeenCalled();
+    expect(document.querySelector(".modal-actions .primary")).not.toBeNull();
   });
 
   it("leaves IME composition intact and saves before remote close", async () => {

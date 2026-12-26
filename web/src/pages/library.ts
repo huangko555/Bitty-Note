@@ -330,7 +330,7 @@ export function createLibrary({
       ${index > 0 ? `<button type="button" role="menuitem" data-move="-1">${icon("chevronUp")}<span>${t("moveUp")}</span></button>` : ""}
       ${index >= 0 && index + 1 < pinned.length ? `<button type="button" role="menuitem" data-move="1">${icon("chevronDown")}<span>${t("moveDown")}</span></button>` : ""}
       <button type="button" role="menuitem" data-action="open-editor">${icon("filePenLine")}<span>${escapeHtml(t("openInEditor"))}</span></button>
-      <button type="button" role="menuitem" data-action="copy">${icon("copy")}<span>${escapeHtml(t("contextCopy"))}</span></button>
+      <button type="button" role="menuitem" data-action="copy">${icon("files")}<span>${escapeHtml(t("copy"))}</span></button>
       <button type="button" role="menuitem" data-action="rename">${icon("pencil")}<span>${escapeHtml(t("rename"))}</span></button>
       <div class="note-context-separator" role="separator"></div>
       <button type="button" role="menuitem" data-action="archive">${icon("archive")}<span>${escapeHtml(t("archive"))}</span></button>

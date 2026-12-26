@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 import webview
 
-from . import __version__
+from . import __version__, agent_setup
 from .config import (
     LANGUAGE_PREFERENCES,
     ConfigStore,
@@ -72,6 +72,7 @@ class DesktopBridge:
         self._window_failed_callback: Callable[[str], None] | None = None
         self._window_ready_callback: Callable[[], None] | None = None
         self._always_on_top = False
+        self._checked_file = None
         self.allow_close = False
 
     def attach_window(self, window: webview.Window) -> None:
@@ -337,6 +338,32 @@ class DesktopBridge:
 
     def open_note(self, name: str) -> dict[str, Any]:
         return self._opened(self._repository.open_note(name))
+
+    def open_agent_instructions(self) -> None:
+        name = self._repository.ensure_agent_instructions(agent_setup.instructions())
+        self.open_note_window(name)
+
+    def install_agent_skill(self) -> str:
+        return agent_setup.install_skill(Path.home())
+
+    def changed_note(self, name: str, revision: str) -> dict[str, Any] | None:
+        # Only read the body after a metadata change. Keep retrying until the
+        # editor acknowledges the new revision, even if it was busy on arrival.
+        try:
+            stamp = self._repository.file_stamp(name)
+            if self._checked_file == (name, revision, stamp):
+                return None
+            note = self._repository.open_note(name)
+            if stamp != self._repository.file_stamp(name):
+                return None
+            if note.revision == revision:
+                self._checked_file = (name, revision, stamp)
+                return None
+            return self._opened(note)
+        except (OSError, UserVisibleError):
+            # A replace can briefly leave a file unavailable. Explicit opens
+            # and focus checks still report missing or unreadable files.
+            return None
 
     def save_note(
         self,

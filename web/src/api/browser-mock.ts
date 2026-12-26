@@ -293,6 +293,9 @@ export function browserMock(): DesktopApi {
     acquireNote: async () => true,
     openNoteWindow: async () => "opened",
     showMainWindow: async () => {},
+    openAgentInstructions: async () => {},
+    installAgentSkill: async () => "installed",
+    changedNote: async () => null,
     openNoteInEditor: async () => {},
     requestNoteRename: async () => "available",
     openNote: async (name) => {

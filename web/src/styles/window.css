@@ -190,6 +190,12 @@
   pointer-events: auto;
 }
 
+.quiet-title-bar .note-title-bar.is-pinned:not(:hover, :focus-within, .is-renaming) .note-menu-button,
+.window-hover-suppressed .quiet-title-bar .note-title-bar.is-pinned:not(.is-renaming) .note-menu-button {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .quiet-title-bar .note-title-bar.is-pinned .window-title {
   right: 39px;
   left: 39px;
@@ -312,12 +318,12 @@
   background: var(--control-pressed-bg);
 }
 
-.main-close-button:hover {
+#window-close-button:hover {
   color: white;
   background: #d94a43;
 }
 
-.main-close-button:active {
+#window-close-button:active {
   color: white;
   background: #bd3732;
 }
@@ -342,7 +348,7 @@
   display: block;
 }
 
-.window-hover-suppressed .window-button:not(.main-close-button):hover {
+.window-hover-suppressed .window-button:not(#window-close-button):hover {
   color: inherit;
   background: transparent;
 }

@@ -117,7 +117,7 @@ export class NoteSession {
     return this.replacePersisted(recreate);
   }
 
-  async refresh(read: (name: string) => Promise<OpenedNote>): Promise<OpenedNote | null> {
+  async refresh(read: (name: string) => Promise<OpenedNote | null>): Promise<OpenedNote | null> {
     if (!this.saved || this.saving || this.blocked || this.reading) return null;
     const { identity, generation } = this;
     const revision = this.saved.revision;
@@ -126,7 +126,7 @@ export class NoteSession {
     this.reading = true;
     try {
       const disk = await read(this.saved.name);
-      if (!stillCurrent() || disk.revision === revision) return null;
+      if (!disk || !stillCurrent() || disk.revision === revision) return null;
       if (!this.dirty) return disk;
       this.conflictWith(disk);
       return null;

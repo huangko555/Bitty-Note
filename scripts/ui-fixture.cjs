@@ -81,6 +81,11 @@ function initialize({ version, language, role, theme, focus, rows, content, back
         case "list_notes": return notes.map(summary);
         case "list_quick_notes": return notes.filter((n) => n !== active).slice(0, 5).map(summary);
         case "open_note": return { ...byName(args[0]) };
+        case "changed_note": {
+          const current = byName(args[0]);
+          return current.revision === args[1] ? null : { ...current };
+        }
+        case "install_agent_skill": return "installed";
         case "switch_note": active = byName(args[1]); return { ...active };
         case "save_note": {
           const note = byName(args[0]);

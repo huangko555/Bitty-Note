@@ -81,7 +81,7 @@ describe("startup chrome visibility", () => {
       { name: "Pinned.md", preview: "置顶且有颜色", modified_ms: 7, pinned: true, background: "mint" },
       { name: "Colored.md", preview: "仅设置了颜色", modified_ms: 6, background: "sky" },
       { name: "Plain.md", preview: "默认样式", modified_ms: 5, background: "default" },
-      { name: "Fourth.md", preview: "第四条", modified_ms: 4 },
+      { name: "AGENTS.md", preview: "第四条", modified_ms: 4 },
       { name: "Fifth.md", preview: "第五条", modified_ms: 3 },
       { name: "Hidden.md", preview: "超过五条后隐藏", modified_ms: 2 },
     ];
@@ -164,6 +164,13 @@ describe("startup chrome visibility", () => {
 
     expect(document.querySelector(".title-pin-indicator")).toBeNull();
     expect(document.querySelector('[data-action="quick-create"]')).toBeNull();
+    const titleActions = (side: string) => Array.from(
+      document.querySelectorAll<HTMLButtonElement>(`.title-bar .${side} button`), button => button.dataset.action);
+    expect(titleActions("title-left")).toEqual(["pin", "note-menu"]);
+    expect(titleActions("window-actions")).toEqual(["minimize", "close"]);
+    const closeButton = document.querySelector("#window-close-button")!;
+    expect(closeButton.getAttribute("aria-label")).toBe("关闭便签窗口");
+    expect(closeButton.getAttribute("aria-keyshortcuts")).toBe("Control+W");
     const noteMenuButton = document.querySelector<HTMLButtonElement>('[data-action="note-menu"]')!;
     noteMenuButton.click();
     await vi.waitFor(() => expect(listNotes).toHaveBeenCalledOnce());
@@ -175,7 +182,7 @@ describe("startup chrome visibility", () => {
     expect(selectedColor()).toBe("天蓝");
     expect(noteMenu.querySelector(".note-window-menu-actions")?.getAttribute("aria-label")).toBe("便签操作");
     expect(Array.from(noteMenu.querySelectorAll<HTMLElement>(".note-window-menu-actions > button"),
-      (button) => button.dataset.action)).toEqual(["rename", "save-as", "close-note"]);
+      (button) => button.dataset.action)).toEqual(["rename", "save-as", "copy-path"]);
     expect(noteMenu.querySelectorAll(".note-window-menu-colors .note-background-option"))
       .toHaveLength(8);
     expect(noteMenu.querySelector(".note-window-menu-note-heading > span")?.textContent)
@@ -185,9 +192,20 @@ describe("startup chrome visibility", () => {
       .toContain("重命名此便签");
     expect(noteMenu.querySelector('[data-action="show-note-list"]')?.textContent)
       .toContain("打开便签主页");
-    expect(noteMenu.querySelector('[data-action="close-note"]')).not.toBeNull();
+    expect(noteMenu.querySelector('[data-action="close-note"]')).toBeNull();
     const quickNotes = noteMenu.querySelectorAll<HTMLElement>(".note-window-menu-note-item");
     expect(quickNotes).toHaveLength(5);
+    expect(noteMenu.querySelectorAll(".agent-guide-badge")).toHaveLength(1);
+    expect(quickNotes[3]!.getAttribute("aria-label")).toContain("AGENTS.md");
+    expect(quickNotes[3]!.getAttribute("aria-description")).toContain("待办按项目分组");
+    expect(quickNotes[3]!.getAttribute("aria-description")).toContain("第四条");
+    expect(quickNotes[3]!.querySelector(".agent-guide-badge svg")).not.toBeNull();
+    expect(quickNotes[3]!.dataset.noteName).toBe("AGENTS.md");
+    const { icon } = await import("./components/icons");
+    expect(noteMenu.querySelector('[data-action="save-as"] svg')!.innerHTML).toBe(
+      new DOMParser().parseFromString(icon("savePlus"), "text/html").querySelector("svg")!.innerHTML);
+    expect(noteMenu.querySelector('[data-action="copy-path"] svg')!.innerHTML).toBe(
+      new DOMParser().parseFromString(icon("copy"), "text/html").querySelector("svg")!.innerHTML);
     expect(quickNotes[0]!.title).toContain("置顶且有颜色");
     expect(quickNotes[0]!.textContent).not.toContain("置顶且有颜色");
     expect(noteMenu.textContent).not.toContain("Startup");

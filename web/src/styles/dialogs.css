@@ -40,6 +40,38 @@
   white-space: pre-wrap;
 }
 
+.agent-setup {
+  overflow-y: auto;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  scrollbar-width: thin;
+}
+
+.agent-setup h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.agent-setup div + h3 {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.agent-setup p { margin: 0 0 5px; color: var(--muted); }
+.agent-setup .button { margin: 4px 2px 0 0; padding-inline: 8px; font-size: 12px; }
+
+@media (max-height: 460px), (max-width: 320px) {
+  .agent-panel { padding: 12px; }
+  .agent-panel h2 { margin-bottom: 6px; font-size: 15px; }
+  .agent-panel .modal-actions { margin-top: 6px; }
+  .agent-panel .button { min-height: 27px; height: auto; padding: 4px 7px; font-size: 12px; }
+  .agent-setup div + h3 { padding-top: 6px; margin-top: 7px; }
+  .agent-setup p { line-height: 1.35; margin-bottom: 2px; }
+}
+
 .skill-prompt-content {
   display: grid;
   min-height: 0;

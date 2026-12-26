@@ -21,7 +21,8 @@ describe("i18n", () => {
 
     expect(t("settingsTitle")).toBe("设置");
     expect(t("copy")).toBe("创建副本");
-    expect(t("createCopy")).toBe("复制");
+    expect(t("createCopy")).toBe("创建");
+    expect(t("copyAndOpen")).toBe("创建并打开");
     expect(t("openNotes")).toBe("快速打开");
     expect(t("newNoteShort")).toBe("新建");
     expect(t("renameCurrentNote")).toBe("重命名此便签");

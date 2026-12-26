@@ -50,7 +50,6 @@
 }
 
 [data-theme="dark"] .note-window-menu {
-  --menu-close: #ffa69e;
   --menu-surface: #303135;
   --menu-hover: rgb(255 255 255 / 8%);
   --menu-pressed: rgb(255 255 255 / 13%);

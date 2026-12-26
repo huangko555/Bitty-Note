@@ -20,6 +20,37 @@ async function visible(page, selector) {
     selector + " clipped: " + JSON.stringify(bounds));
 }
 
+async function agentNote(browser, language, theme) {
+  const opts = { language, theme, width: 300, height: 380 };
+  const key = language + "-guide";
+  const home = await openFixture(browser, { ...opts, title: "AGENTS", role: "main", compact: true, background: "default" });
+  await home.locator(".note-card").first().hover();
+  await visible(home, ".agent-guide-badge svg");
+  const mark = home.locator(".agent-guide-badge");
+  const hint = await mark.getAttribute("title");
+  assert.ok(hint.includes(language === "zh-CN" ? "待办按项目分组" : "Group tasks by project"));
+  assert.equal(await mark.textContent(), "");
+  await mark.hover();
+  assert.ok(await mark.evaluate(el => el.matches(":hover")));
+  assert.ok(await home.locator(".note-open strong").first().evaluate(el => el.scrollWidth <= el.clientWidth));
+  await shot(home, key + "-home");
+  await home.locator(".more-button").first().click();
+  await shot(home, key + "-actions");
+  await home.click('.note-context-menu [data-action="copy"]');
+  await visible(home, "#dialog-copy-open");
+  await shot(home, key + "-copy");
+  await finish(home);
+  const page = await openFixture(browser, opts);
+  await page.evaluate(() => { window.fixture.notes[2].name = "AGENTS.md"; });
+  await page.mouse.move(120, 18);
+  await page.click("#note-menu-button");
+  await page.waitForSelector(".agent-guide-badge");
+  await visible(page, ".agent-guide-badge svg");
+  assert.equal(await page.locator(".agent-guide-badge").getAttribute("title"), hint);
+  await shot(page, key + "-menu");
+  await finish(page);
+}
+
 async function layout(browser, language, width, height, theme) {
   const opts = { language, width, height, theme, fontSize: width === 300 ? 22 : 14 };
   const key = [language, width, theme].join("-");
@@ -28,7 +59,8 @@ async function layout(browser, language, width, height, theme) {
   await page.click('[data-action="note-menu"]');
   await page.waitForSelector(".quick-note-row");
   assert.deepEqual(await page.locator(".note-window-menu-actions > button").evaluateAll(
-    (buttons) => buttons.map((button) => button.dataset.action)), ["rename", "save-as", "close-note"]);
+    (buttons) => buttons.map((button) => button.dataset.action)), ["rename", "save-as", "copy-path"]);
+  assert.equal((await page.locator(".note-window-menu").boundingBox()).x, 8);
   for (const selector of [".title-bar", ".window-title", ".window-title-text", ".title-bar button"]) {
     const cursors = await page.locator(selector).evaluateAll(nodes => nodes.map(el => getComputedStyle(el).cursor));
     assert.ok(cursors.length && cursors.every(c => c === (selector.endsWith("button") ? "pointer" : "default")),
@@ -44,7 +76,7 @@ async function layout(browser, language, width, height, theme) {
   await first.hover();
   assert.equal(await separate.evaluate(el => getComputedStyle(el).opacity), "1");
   await page.mouse.move(120, 18);
-  await visible(page, '[data-action="close-note"]');
+  await visible(page, '#window-close-button');
   for (const selector of ['[data-action="save-as"]', '[data-action="show-note-list"]', ".quick-note-row"]) {
     await visible(page, selector);
   }
@@ -81,7 +113,7 @@ async function layout(browser, language, width, height, theme) {
   const home = await openFixture(browser, { ...opts, role: "main" });
   await shot(home, key + "-home");
   await home.click('[data-action="settings"]');
-  await visible(home, '[data-action="skill-prompt"]');
+  await visible(home, '[data-action="agent-setup"]');
   await shot(home, key + "-settings");
   assert.equal(await home.locator("#language-select").inputValue(), "system");
   assert.equal(await home.locator("#keep-history, .history-setting").count(), 0);
@@ -93,6 +125,13 @@ async function layout(browser, language, width, height, theme) {
     assert.equal(await home.locator('label[for="compact-list"]').textContent(),
       expected === "zh-CN" ? "主页列表紧凑显示" : "Compact Home list");
   }
+  await home.click('[data-action="agent-setup"]');
+  await visible(home, '[data-action="agent-instructions"]');
+  await visible(home, '[data-action="agent-install"]');
+  await visible(home, '[data-action="skill-prompt"]');
+  await shot(home, key + "-agent");
+  await home.click('[data-action="agent-install"]');
+  await home.waitForFunction(() => document.querySelector("[data-agent-status]").textContent.includes("$bitty-note"));
   await home.click('[data-action="skill-prompt"]');
   await visible(home, ".modal-actions .primary");
   assert.equal(await home.locator(".modal-panel").evaluate((el) => el.scrollHeight <= el.clientHeight + 1), true);
@@ -276,6 +315,12 @@ async function datePicker(browser, language, width, height, theme) {
   const colors = await chips.evaluateAll(dateColors);
   assert.equal(new Set(colors.map(([color]) => color)).size, 5, "date states need distinct text colors");
   assert.equal(new Set(colors.map(([, fill]) => fill)).size, 5, "date states need distinct fills");
+  const today = chips.nth(1);
+  assert.equal(colors[1][1], theme === "dark" ? "rgb(89, 56, 31)" : "rgb(255, 228, 198)");
+  const face = await today.locator("circle").evaluate(el => getComputedStyle(el).fill);
+  assert.equal(face, theme === "dark" ? "rgb(255, 175, 94)" : "rgb(211, 97, 11)");
+  assert.notEqual(await today.locator("path").evaluate(el => getComputedStyle(el).stroke), face,
+    "clock hands must remain visible on the solid face");
   assert.ok(await chips.evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().height > 10)));
   await shot(page, key);
   await chips.nth(2).hover();
@@ -435,6 +480,8 @@ async function pinStates(browser, theme) {
   await pin.click();
   await page.mouse.move(170, 140);
   await state(true, "pin-symbol");
+  assert.equal(await page.locator("#note-menu-button").evaluate(el => getComputedStyle(el).opacity), "0");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".window-actions")).opacity === "0");
   const title = await page.locator(".window-title-text").boundingBox();
   const hitbox = await pin.boundingBox();
   assert.ok(title.x >= hitbox.x + hitbox.width);
@@ -453,6 +500,29 @@ async function pinStates(browser, theme) {
     .filter(([key]) => key === "set_always_on_top").map(([, enabled]) => enabled)), [true, false]);
   await finish(page);
   console.log(theme, "outline pin, unpin preview, visibility and long title OK");
+}
+
+async function noteTitleControls(browser) {
+  const page = await openFixture(browser, { width: 240, height: 304, title: "窄窗口中的长标题".repeat(8) });
+  await page.mouse.move(110, 160);
+  await page.hover(".title-bar");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".window-actions")).opacity === "1");
+  const controls = await page.locator(".title-bar button, .window-title-text").evaluateAll(nodes =>
+    nodes.map(el => {
+      const { left, right } = el.getBoundingClientRect();
+      return { name: el.dataset.action || "title", left, right };
+    }));
+  assert.deepEqual(controls.map(el => el.name), ["pin", "note-menu", "title", "minimize", "close"]);
+  assert.ok(controls.every((el, i) => el.left >= (controls[i-1]?.right ?? 0) && el.right <= 240));
+  assert.equal(controls[2].left + controls[2].right, 240);
+  await page.locator("#window-close-button").hover();
+  await shot(page, "narrow-title-close");
+  await page.locator("#window-close-button").click();
+  await page.waitForFunction(() => window.fixture.calls.some(([key]) => key === "close_window"));
+  assert.deepEqual(await page.evaluate(() => window.fixture.calls
+    .filter(([key]) => ["close_window", "minimize_window", "archive_note"].includes(key))
+    .map(([key]) => key)), ["close_window"]);
+  await finish(page);
 }
 
 async function checkInlineContrast(page, label) {
@@ -495,13 +565,16 @@ async function checkInlineContrast(page, label) {
 async function palette(browser, theme) {
   const dates = "@2026-12-11 @2026-12-12 @2026-12-14 @2026-12-19";
   const marks = ["red", "yellow", "blue", "green"].map(color => `=={${color}}${color} ${dates}==`);
-  const content = `# ${marks.join(" ")}\n\n${dates} ~~@2026-12-19~~\n\n- [x] =={yellow}Done @2026-12-10==\n\n`
+  const content = `# ${marks.join(" ")}\n\n${dates} ~~@2026-12-19~~ ~~@2026-12-12~~\n\n- [x] =={yellow}Done @2026-12-10==\n\n`
     + "    =={blue}Notes @2026-12-11==\n    - [ ] =={red}Next @2026-12-14==\n";
   const page = await openFixture(browser, { theme, background: "default", content, now: new Date(2026, 11, 12, 9) });
   assert.equal(await page.locator("h1 mark .date-chip").count(), 16);
   assert.equal(await page.locator('mark [data-date-state="done"]').count(), 2);
   const [done] = await page.locator('[data-date-state="done"]').evaluateAll(dateColors);
-  assert.deepEqual(await page.locator("s .date-chip").evaluateAll(dateColors), [done]);
+  assert.deepEqual(await page.locator("s .date-chip").evaluateAll(dateColors), [done, done]);
+  const struckClock = page.locator('s [data-date-state="today"] circle');
+  assert.equal(await struckClock.evaluate(el => getComputedStyle(el).fill), "none",
+    "struck dates should lose the orange clock fill");
   const [first, second, child] = await page.locator(".task-content mark").evaluateAll(
     nodes => nodes.map(el => getComputedStyle(el).backgroundColor));
   assert.equal(first, second);
@@ -603,12 +676,14 @@ async function workflow(browser) {
 (async () => {
   const browser = await launch();
   try {
+    await noteTitleControls(browser);
     await dragSelectDates(browser);
     await foldedDateCaret(browser);
     await inlineDateInput(browser);
     await moveDate(browser);
     await datePosition(browser);
     for (const language of ["zh-CN", "en"]) {
+      await agentNote(browser, language, language === "zh-CN" ? "light" : "dark");
       await datePicker(browser, language, 350, 530, "light");
       await datePicker(browser, language, 300, 380, "dark");
       await layout(browser, language, 350, 530, "light");

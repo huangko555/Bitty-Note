@@ -1,89 +1,103 @@
-<p align="center">
-  <img src="./assets/readme/hero-en.png" width="100%" alt="Bitty-Note: a lightweight Windows desktop note app that saves content directly as local Markdown files">
-</p>
+# Bitty Note
+
+Keep a checklist in the corner of your Windows desktop and tick things off as you go. Bitty Note saves each note automatically as a local Markdown file. No account required. You can also let your favorite AI assistant update the same files.
+
+**[Download latest][setup]** · [Portable ZIP][portable] · [Changelog](./CHANGELOG.md) · [简体中文](./README.md)
+
+For **Windows x64**. The installer supports in-app updates. To run without installing, extract the entire portable ZIP and open `Bitty Note.exe`.
 
 <p align="center">
-  <strong>English</strong> · <a href="./README.md">简体中文</a>
+  <img src="./assets/readme/hero-en.png" width="704" alt="Home, a weekly checklist with due dates, and a weekend trip note with the meeting time highlighted.">
 </p>
+
+## Start with one note
+
+Click **+** at the bottom right of Home. Double-click the title to rename your note. Write a few lines or choose **Checklist** on the bottom toolbar to start a to-do list.
+
+Hover over the title bar to reveal the pin and menu on the left and the minimize and close buttons on the right. Clicking **×** saves your changes and closes the window. The note stays in Home.
+
+- **Keep it in sight.** Choose **Keep window on top** to see a note while using other apps. To move it to the top of Home, right-click its card and choose **Pin**.
+- **Organize your thoughts.** Add headings, bold a phrase or highlight a passage. Drag the handle beside a line to move a block or change its nesting level. Collapse headings and lists, and check off subtasks individually.
+- **Pick up where you left off.** Bitty Note remembers window sizes and positions. To open it when you sign in to Windows, enable startup in **Settings** on Home.
+
+**Shortcuts**　`Ctrl+N` New note · `F2` Rename · `Ctrl+W` Close current window
+
+<details>
+<summary><strong>Change colors, highlight text and customize the editor</strong></summary>
+
+Right-click the title bar to change the background. To highlight a passage, select the text and click the arrow beside the highlighter to pick a color.
 
 <p align="center">
-  <a href="https://github.com/huangko555/Bitty-Note/releases/latest"><img src="https://img.shields.io/badge/Download-Latest_release-ff6942" alt="Download the latest Bitty-Note release"></a>
-  <img src="https://img.shields.io/badge/Platform-Windows_x64-111111" alt="Platform: Windows x64">
-  <img src="https://img.shields.io/badge/Storage-Local_Markdown-2f81f7" alt="Storage format: local Markdown">
-  <a href="./skills/bitty-note"><img src="https://img.shields.io/badge/Agent-Bitty_Note_Skill-e6b94a" alt="Bitty Note Skill"></a>
+  <img src="./assets/readme/appearance-en.png" width="704" alt="Four highlight colors, the note appearance panel, and a reading list in dark mode.">
 </p>
 
-# Bitty-Note
+Choose **Note appearance** at the right end of the bottom toolbar to adjust the font, text size, heading and list colors, or hide heading dividers. Open **Settings** on Home to switch themes, change the language or use a compact list.
 
-Bitty-Note is a lightweight Windows desktop note app. It keeps everyday notes and tasks within easy reach while storing everything on your own computer.
+</details>
 
-## Local Markdown files
-
-Every note in Bitty-Note is a `.md` file in your storage folder. There is no account and no content database that only the app can understand. You can open the files directly, use them with other editors, or back them up and move them like any other document.
-
-By default, new users' notes are stored in the `Bitty-Note` folder under Documents. If you change the storage location, your existing notes and archive move with it. Archiving is just as simple—the file is moved to the `Archive` subfolder.
-
-## Manage notes with an Agent
-
-The repository now includes the [Bitty Note Skill](./skills/bitty-note). It tells an Agent where Bitty-Note stores its files and how to handle notes, lists, and tasks correctly. Once installed, you can ask an Agent to record something, add to a list, find an earlier note, or organize unfinished tasks.
-
-The Skill does not add a chat window to the app or move your notes into another database. Bitty-Note remains the everyday interface for reading and editing, while the Agent uses the Skill to work with the same Markdown files.
-
-With version 1.14 and the updated Skill, ask your agent to open a list or switch last week's window to this week's note. Bitty Note saves edits first and keeps the window's position, size and always-on-top state. A save conflict stops the switch. Recording a task alone leaves your windows alone.
-
-See [window commands and results](./docs/window-commands.md) for integration details.
-
-## How they work together
+## Add dates and switch notes
 
 <p align="center">
-  <img src="./assets/readme/human-agent-workflow.en.svg" width="100%" alt="A user works through the Bitty-Note desktop app, while an Agent uses the Bitty Note Skill to access the same local storage folder">
+  <img src="./assets/readme/editing-en.png" width="704" alt="Task dates in dark mode, the calendar, and the title bar menu with Save as new note and Quick open.">
 </p>
 
-You work through Bitty-Note; the Agent works through `$bitty-note`. Both read and write the same storage folder, so there is nothing extra to sync and no second data format to maintain.
+- **Add a date.** Click the calendar or type `@YYYY-MM-DD`. An orange clock marks today. Overdue dates turn red and completed tasks show gray dates. Dates are visual cues inside notes, with no pop-up alerts.
+- **Switch notes or view them side by side.** Click **···** on the left of the title bar. Choose a name under **Quick open** to reuse the window, keeping its size, position and always-on-top setting. To open a separate window, hover over the name and click the arrow on the right.
+- **Reuse a checklist.** Choose **Save as new note** to switch to a fresh copy and keep the original. To make a copy without switching, right-click the card in Home and choose **Make a copy**.
 
-## Install the Skill in your Agent
+## Ask your AI assistant to update a note
 
-1. Open **Settings** in Bitty-Note and find **Skill**.
-2. Click **Get Skill** and copy the text from the dialog.
-3. Send the prompt to an Agent that supports Skills and can access local files.
-4. Follow the Agent's instructions to finish installing. If needed, reload the Skill or start a new session.
+Say you’ve just planned a weekend trip with your assistant. Right-click the title bar of “Weekend trip” and choose **Copy file path**. Give an assistant that can read and write local files the path and a request like this.
 
-Once installed, you can use it like this:
+> Add the meeting time and place we just agreed on. Keep my packing list intact.
 
-```text
-$bitty-note Note this down: the latest patch needs to ship by Thursday.
-$bitty-note Review the PR and add the five highest-impact items to my task list.
-$bitty-note Help me organize my earlier notes.
-```
+You and your assistant share one Markdown file. When your assistant or another editor saves a change, the note refreshes when it’s idle. In rich text mode, Bitty Note briefly highlights new and edited text.
 
-## Everyday use
+To set preferences or find notes across projects, open **Settings** on Home and click **Set up** under **Use notes with AI**.
 
-- Write with headings, bold, italic, strikethrough, ordered and unordered lists, task lists, and four text-highlight colors.
-- Mix and nest different list types, then drag individual rows or entire heading sections to reorder content.
-- Pin, copy, rename, and archive notes; moving one to the system Recycle Bin requires confirmation, and archived notes can be restored.
-- Open a note in its own window.
-- Keep the window on top, launch Bitty-Note at startup, and remember its position and size.
-- Adjust the editor font, text size, heading dividers, and the colors used for headings and list markers.
-- Autosave, Simplified Chinese and English interfaces, and in-app updates.
+<p align="center">
+  <img src="./assets/readme/assistant-en.png" width="704" alt="AI setup, example preferences in AGENTS.md, and the robot icon next to AGENTS in the compact Home list.">
+</p>
 
-## Download and install
+<details>
+<summary><strong>Tell your assistant how you like your notes organized</strong></summary>
 
-Go to [Releases](https://github.com/huangko555/Bitty-Note/releases/latest) and choose either the installer or the portable build:
+Click **Edit AGENTS.md** to write your preferences. Bitty Note preserves any existing file. Look for the robot icon in Home and Quick open to find it again.
 
-- `BittyNote-…-win-Setup.exe`: installs normally and supports in-app updates.
-- `BittyNote-win-Portable.zip`: extract it and run the app directly. Keep the packaged files together; do not move only the `.exe`.
+Click **Folder** to locate your notes. Once you trust the contents, open that folder as a project in an assistant that supports `AGENTS.md`. It can read your preferences directly, without a Skill.
 
-Current release builds target **Windows x64**. On first launch, click the `+` in the bottom-right corner of the home screen to create a note.
+</details>
 
-## Data and privacy
+<details>
+<summary><strong>Find details and update tasks with Codex or another assistant</strong></summary>
 
-Bitty-Note itself does not require sign-in and does not maintain a cloud copy of your content. If you install the Skill in a third-party Agent, the files it can access and whether it sends content to an external service depend on that Agent's permissions and privacy policy. Before installing, review the Skill and the access you grant.
+Click **Install for Codex** and start a new conversation to use the [Bitty Note Skill](./skills/bitty-note). Existing installations are preserved. To update or use another compatible assistant, choose **More options** → **Copy prompt** and send the prompt to your assistant.
 
-## License and project documents
+> $bitty-note What was the name of that secondhand bookshop I wrote about on my last trip to the coast?
 
-Bitty-Note's own source code is released under the [MIT License](./LICENSE).
+> $bitty-note Add unfinished tasks from last week to this week’s list. Skip duplicates. Switch last week’s window to this week’s note.
 
-- [Changelog](./CHANGELOG.md)
-- [Privacy Policy](./PRIVACY.md)
-- [Code signing policy](./CODE_SIGNING_POLICY.md)
-- [Third-party notices](./THIRD_PARTY_NOTICES.md)
+The Skill finds your notes folder and reads your `AGENTS.md` preferences if present. Edits leave desktop windows alone unless you ask to switch notes. Before switching, Bitty Note saves pending changes and stops if it finds a conflict.
+
+</details>
+
+Bitty Note doesn’t upload your notes. Your assistant’s permissions and privacy policy determine which files it can access and what it may send to its provider.
+
+## Where are my files?
+
+By default, notes live in the `Bitty-Note` folder under Windows Documents. Each note is a separate `.md` file named after its title.
+
+To edit the file directly, right-click a card in Home and choose **Open in editor**. To see the whole folder, go to **Settings** → **Markdown storage folder** and click **Open**.
+
+- **Archive.** Archiving moves a note into the `Archive` subfolder. Restore it from the archive page at any time. Bitty Note asks before moving a file to the Recycle Bin.
+- **Move.** Choose **Settings** → **Move notes…** and confirm the new folder to move your notes and archives together.
+- **Back up and sync.** Track the folder with Git for version history, or move it to a local folder managed by a sync service to use it on several computers. Include `Archive` in backups and check sharing permissions.
+
+Bitty Note has no built-in sync. With Git, you handle commits, pushes and conflicts. Let syncing finish before switching computers and avoid editing the same note on two devices at once.
+
+## Learn more
+
+[Markdown format](./docs/markdown-format.md) · [Window commands](./docs/window-commands.md) · [Privacy](./PRIVACY.md) · [Code signing](./CODE_SIGNING_POLICY.md) · [Third-party notices](./THIRD_PARTY_NOTICES.md) · [MIT license](./LICENSE)
+
+[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.15.0/BittyNote-1.15.0-win-Setup.exe
+[portable]: https://github.com/huangko555/Bitty-Note/releases/latest/download/BittyNote-win-Portable.zip

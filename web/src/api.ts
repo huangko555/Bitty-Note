@@ -37,6 +37,9 @@ interface PythonApi {
   show_main_window(): Promise<void>;
   open_note_in_editor(name: string): Promise<void>;
   request_note_rename(name: string): Promise<{ status: "available" | "focused" }>;
+  open_agent_instructions(): Promise<void>;
+  install_agent_skill(): Promise<"installed" | "existing">;
+  changed_note(name: string, revision: string): Promise<OpenedNote | null>;
   open_note(name: string): Promise<OpenedNote>;
   save_note(
     name: string,
@@ -131,6 +134,9 @@ export interface DesktopApi {
   showMainWindow(): Promise<void>;
   openNoteInEditor(name: string): Promise<void>;
   requestNoteRename(name: string): Promise<"available" | "focused">;
+  openAgentInstructions(): Promise<void>;
+  installAgentSkill(): Promise<"installed" | "existing">;
+  changedNote(name: string, revision: string): Promise<OpenedNote | null>;
   openNote(name: string): Promise<OpenedNote>;
   saveNote(note: OpenedNote, content: string, force?: boolean): Promise<SaveResult>;
   recreateNote(note: OpenedNote, content: string): Promise<OpenedNote>;
@@ -195,6 +201,9 @@ function desktopApi(raw: PythonApi): DesktopApi {
     showMainWindow: () => raw.show_main_window(),
     openNoteInEditor: (name) => raw.open_note_in_editor(name),
     requestNoteRename: async (name) => (await raw.request_note_rename(name)).status,
+    openAgentInstructions: () => raw.open_agent_instructions(),
+    installAgentSkill: () => raw.install_agent_skill(),
+    changedNote: (name, revision) => raw.changed_note(name, revision),
     openNote: (name) => raw.open_note(name),
     saveNote: (note, content, force = false) =>
       raw.save_note(

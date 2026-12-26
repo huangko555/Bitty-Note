@@ -8,7 +8,7 @@ import type { NoteSession } from "../note-session";
 import { isPointerInsideElement, shouldBeginTitleBarDrag } from "../pointer-boundary";
 import { prepareForWindowMinimize, syncPinButtons } from "../window-controls";
 import { clearRenameFailure, showRenameFailure } from "../rename-feedback";
-import { NOTE_BACKGROUND_OPTIONS, noteBackground } from "../pages/common";
+import { NOTE_BACKGROUND_OPTIONS, noteBackground, noteListTitle } from "../pages/common";
 
 type TitleBarOptions = {
   api: DesktopApi;
@@ -84,7 +84,8 @@ export function createTitleBar({
           ? `<button id="window-pin-button" class="window-button no-drag" data-action="pin">
                <span class="pin-symbol">${icon("pin")}</span>
                <span class="unpin-symbol">${icon("pinOff")}</span>
-             </button>`
+             </button>
+             <button id="note-menu-button" class="window-button no-drag note-menu-button" data-action="note-menu" aria-label="${t("moreActions")}" aria-haspopup="menu" aria-expanded="false">${icon("more")}</button>`
           : back
             ? `<button class="window-button no-drag${backUpdateClass}" data-action="back" aria-label="${t("back")}">${icon("back")}${backUpdateDot}</button>`
             : '<span class="app-mark">Bitty</span>'}
@@ -94,9 +95,11 @@ export function createTitleBar({
       </div>
       <div class="window-actions">
         ${isNoteWindow
-          ? `<button id="note-menu-button" class="window-button no-drag note-menu-button" data-action="note-menu" aria-label="${t("moreActions")}" aria-haspopup="menu" aria-expanded="false">${icon("chevronDown")}</button>
-             <button class="window-button no-drag" data-action="minimize" aria-label="${t("minimize")}">${icon("minimize")}</button>`
-          : `<button id="window-close-button" class="window-button no-drag main-close-button" data-action="close" aria-label="${t("close")}">${icon("close")}</button>`}
+          ? `<button class="window-button no-drag" data-action="minimize" aria-label="${t("minimize")}">${icon("minimize")}</button>`
+          : ""}
+        <button id="window-close-button" class="window-button no-drag" data-action="close"
+          aria-label="${t(isNoteWindow ? "closeNoteWindow" : "close")}"
+          ${isNoteWindow ? 'aria-keyshortcuts="Control+W"' : ""}>${icon("close")}</button>
       </div>`;
     if (!isNoteWindow && back) {
       bar.querySelector('[data-action="back"]')?.addEventListener("click", back);
@@ -302,8 +305,8 @@ export function createTitleBar({
     menuActions.setAttribute("aria-label", t("noteActionsHeading"));
     menuActions.innerHTML = `
       <button type="button" role="menuitem" id="note-rename-button" data-action="rename" aria-keyshortcuts="F2">${icon("pencil")}<span>${t("renameCurrentNote")}</span><kbd aria-hidden="true">F2</kbd></button>
-      <button type="button" role="menuitem" id="note-save-as-button" data-action="save-as">${icon("copy")}<span>${t("saveAs")}</span></button>
-      <button type="button" role="menuitem" id="note-close-note-button" data-action="close-note" aria-keyshortcuts="Control+W">${icon("close")}<span>${t("closeNoteWindow")}</span><kbd aria-hidden="true">Ctrl+W</kbd></button>`;
+      <button type="button" role="menuitem" id="note-save-as-button" data-action="save-as">${icon("savePlus")}<span>${t("saveAs")}</span></button>
+      <button type="button" role="menuitem" data-action="copy-path">${icon("copy")}<span>${t("copyFilePath")}</span></button>`;
     const separator = document.createElement("div");
     separator.className = "note-window-menu-separator";
     separator.setAttribute("role", "separator");
@@ -338,8 +341,9 @@ export function createTitleBar({
         item.className = "note-window-menu-note-item";
         item.dataset.noteName = note.name;
         item.setAttribute("role", "menuitem");
+        const title = noteListTitle(note.name);
         const switchLabel = t("switchTo", { name: note.name });
-        const preview = note.preview || t("emptyNote");
+        const preview = [title.hint, note.preview || t("emptyNote")].filter(Boolean).join("\n");
         item.title = `${switchLabel}\n${preview}`;
         item.setAttribute("aria-label", switchLabel);
         item.setAttribute("aria-description", preview);
@@ -350,7 +354,7 @@ export function createTitleBar({
           : `<span class="note-window-menu-note-color"${backgroundAttribute} aria-hidden="true"></span>`;
         item.innerHTML = `
           ${indicator}
-          <span class="note-window-menu-note-title">${escapeHtml(note.name.replace(/\.md$/i, ""))}</span>`;
+          <span class="note-window-menu-note-title">${title.html}</span>`;
         const row = document.createElement("div");
         row.className = "quick-note-row";
         const separate = document.createElement("button");
@@ -427,6 +431,17 @@ export function createTitleBar({
       close();
       actions.saveAs();
     });
+    menuActions.querySelector('[data-action="copy-path"]')?.addEventListener("click", async () => {
+      close();
+      const name = noteSession.note?.name;
+      if (!name) return;
+      try {
+        await navigator.clipboard.writeText(config.save_dir.replace(/[\\/]+$/, "") + "\\" + name);
+        showToast(t("pathCopied"));
+      } catch (error) {
+        showError(error);
+      }
+    });
     menuActions.querySelector('[data-action="rename"]')?.addEventListener("click", () => {
       close();
       beginTitleRename?.();
@@ -439,10 +454,6 @@ export function createTitleBar({
       } catch (error) {
         showError(error);
       }
-    });
-    menuActions.querySelector('[data-action="close-note"]')?.addEventListener("click", () => {
-      close();
-      void closeApplication();
     });
     const refreshRequest = ++noteWindowMenuRefreshRequest;
     void api.listQuickNotes(noteSession.note.name)

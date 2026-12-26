@@ -2,6 +2,17 @@ import type { AppConfig, NoteBackground } from "../types";
 import type { createDialogs } from "../components/dialog";
 import { type DesktopApi } from "../api";
 import { t } from "../i18n";
+import { escapeHtml, icon } from "../components/icons";
+
+export function noteListTitle(name: string, archived = false) {
+  const stem = escapeHtml(name.replace(/\.md$/i, ""));
+  if (archived || name.toLowerCase() !== "agents.md") return { html: stem, hint: "" };
+  const hint = t("agentGuide");
+  return {
+    html: `${stem}<span class="agent-guide-badge" aria-hidden="true" title="${escapeHtml(hint)}">${icon("bot")}</span>`,
+    hint,
+  };
+}
 
 export const NOTE_BACKGROUND_OPTIONS: {
   value: NoteBackground;

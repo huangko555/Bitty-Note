@@ -135,12 +135,15 @@ describe("home note card actions", () => {
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
       "置顶",
       "用编辑器打开",
-      "复制",
+      "创建副本",
       "重命名",
       "归档",
       "移至回收站",
     ]);
     expect(buttons.every((button) => button.querySelector(".lucide-icon"))).toBe(true);
+    expect(document.querySelector(".copy-button")?.getAttribute("title")).toBe("为 示例.md 创建副本");
+    expect(menu.querySelector('[data-action="copy"] svg')?.innerHTML)
+      .toBe(document.querySelector(".copy-button svg")?.innerHTML);
     expect(menu.querySelector('[data-action="pin"] .lucide-icon')?.innerHTML).toContain('d="M5 3h14"');
     menu.querySelector<HTMLButtonElement>('[data-action="open-editor"]')!.click();
     await vi.waitFor(() => expect(openNoteInEditor).toHaveBeenCalledWith(note.name));
@@ -166,6 +169,25 @@ describe("home note card actions", () => {
 
     trashButton.click();
     await vi.waitFor(() => expect(moveNoteToTrash).toHaveBeenCalledWith(note.name));
+  });
+
+  it("marks only the active directory instructions, without renaming the note", async () => {
+    const { renderCards } = await import("./pages/note-list");
+    const list = document.createElement("div");
+    const actions = { open: vi.fn(), context: vi.fn(), primary: vi.fn(), confirm: vi.fn() };
+    const notes = ["agents.MD", "AGENTS 副本.md", "MyAgents.md"].map((name) => ({ ...note, name }));
+    renderCards(list, notes, actions);
+    expect(list.querySelectorAll(".agent-guide-badge")).toHaveLength(1);
+    const mark = list.querySelector<HTMLElement>(".agent-guide-badge")!;
+    expect(mark.querySelector("svg")).not.toBeNull();
+    expect(mark.textContent).toBe("");
+    expect(mark.title).toContain("待办按项目分组");
+    expect(list.querySelector(".note-open")?.getAttribute("aria-description")).toBe(mark.title);
+    expect(list.querySelector(".note-open")?.getAttribute("aria-label")).toContain("agents.MD");
+    list.querySelector<HTMLElement>(".note-open")!.click();
+    expect(actions.open).toHaveBeenCalledWith("agents.MD");
+    renderCards(list, notes, actions, true);
+    expect(list.querySelector(".agent-guide-badge")).toBeNull();
   });
 
   it("renders pinned and recently edited groups with the same card style", async () => {

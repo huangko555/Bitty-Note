@@ -1,15 +1,14 @@
 .note-window-menu {
   --menu-surface: var(--surface);
-  --menu-close: #ad403d;
   --menu-hover: rgb(40 37 26 / 6%);
   --menu-pressed: rgb(40 37 26 / 10%);
   --menu-line: color-mix(in srgb, var(--ink) 12%, transparent);
-  --command-height: 34px;
+  --command-height: 32px;
   --note-height: 32px;
   position: absolute;
   z-index: 20;
   top: 42px;
-  right: 8px;
+  left: 8px;
   width: min(288px, calc(100% - 16px));
   max-height: calc(100% - 50px);
   display: flex;
@@ -129,14 +128,6 @@
   color: var(--muted);
 }
 
-.note-window-menu .note-window-menu-actions [data-action="close-note"] {
-  color: var(--menu-close);
-}
-
-.note-window-menu .note-window-menu-actions [data-action="close-note"]:hover {
-  background: color-mix(in srgb, var(--menu-close) 9%, transparent);
-}
-
 .note-window-menu-separator {
   flex: none;
   height: 1px;
@@ -253,8 +244,8 @@
 
 @media (max-height: 450px) {
   .note-window-menu {
-    --command-height: 28px;
-    --note-height: 26px;
+    --command-height: 25px;
+    --note-height: 24px;
     padding-block: 4px;
     font-size: 13px;
   }
@@ -271,7 +262,7 @@
 /* A 300 × 380 window at 125% zoom still fits three complete quick-open rows. */
 @media (max-height: 340px) {
   .note-window-menu {
-    --command-height: 26px;
-    --note-height: 25px;
+    --command-height: 23px;
+    --note-height: 22px;
   }
 }

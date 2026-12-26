@@ -1,8 +1,10 @@
 .note-page {
   --date-overdue: #af2938;
   --date-overdue-bg: #ffe5e7;
-  --date-today: #154da7;
-  --date-today-bg: #d3e7ff;
+  --date-today: #8e4106;
+  --date-today-bg: #ffe4c6;
+  --date-clock: #d3610b;
+  --date-clock-hands: #fff;
   --date-soon: #096446;
   --date-soon-bg: #d9f5e6;
   --date-later: #406d98;
@@ -14,8 +16,10 @@
 [data-theme="dark"] .note-page {
   --date-overdue: #ffb1b4;
   --date-overdue-bg: #51262d;
-  --date-today: #b0d6ff;
-  --date-today-bg: #164174;
+  --date-today: #ffd1a3;
+  --date-today-bg: #59381f;
+  --date-clock: #ffaf5e;
+  --date-clock-hands: #4a2e0c;
   --date-soon: #8ee4b5;
   --date-soon-bg: #144335;
   --date-later: #8bb2d5;
@@ -64,10 +68,21 @@
   background: var(--date-overdue-bg);
 }
 
-.date-chip[data-date-state="today"] {
+.date-chip[data-date-state="today"]:not(:where(s *)) {
+  --date-edge: 27%;
   color: var(--date-today);
   background: var(--date-today-bg);
   font-weight: 600;
+}
+
+.date-chip[data-date-state="today"]:not(s *) .lucide-icon circle {
+  fill: var(--date-clock);
+  stroke: var(--date-clock);
+}
+
+.date-chip[data-date-state="today"]:not(s *) .lucide-icon path {
+  stroke: var(--date-clock-hands);
+  stroke-width: 2.1;
 }
 
 .date-chip[data-date-state="soon"] {

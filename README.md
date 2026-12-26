@@ -1,89 +1,103 @@
-<p align="center">
-  <img src="./assets/readme/hero.png" width="100%" alt="Bitty-Note：内容直接保存为本地 Markdown 文件的轻量 Windows 桌面记录应用">
-</p>
+# 小记 · Bitty Note
+
+小记是一款轻量的 Windows 桌面便签。把待办贴在屏幕一角，做完一件，勾掉一件。每张便签都自动保存为本地 Markdown 文件，无需登录，也能交给常用的 AI 助手整理。
+
+**[下载最新版][setup]** · [便携版 ZIP][portable] · [更新记录](./CHANGELOG.md) · [English](./README.en.md)
+
+适用于 **Windows x64**。默认下载的是安装包，支持应用内更新。免安装请选便携版，完整解压后运行 `Bitty Note.exe`。
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="./README.en.md">English</a>
+  <img src="./assets/readme/hero.png" width="704" alt="左侧是小记主页，中间是带日期和勾选框的「本周待办」，右侧是高亮了集合时间的「周末出游」。">
 </p>
+
+## 从一张便签开始
+
+点主页右下角的 **＋** 新建便签，双击标题改名。直接写几行，或点底部工具栏的「勾选框」列出待办。
+
+把鼠标移到标题栏，左侧是置顶和更多操作，右侧是最小化和关闭。点 **×** 会先保存再关窗，便签仍在主页里。
+
+- **留在桌面**　点「窗口置顶」，切到其他应用时也能看到这张便签。只想让它排在主页前面，右键点击主页卡片，选「置顶」。
+- **整理内容**　用标题分段，选中文字加粗或高亮。拖动行左侧的手柄可以移动整段内容、调整列表层级。标题和列表可以折叠，子任务可以独立勾选。
+- **下次接着写**　小记会记住窗口的位置和大小。想在登录 Windows 时自动打开小记，可以在主页的「设置」里开启。
+
+**常用快捷键**　`Ctrl+N` 新建便签 · `F2` 重命名 · `Ctrl+W` 关闭当前窗口
+
+<details>
+<summary><strong>换底色、标重点，调整编辑器样式</strong></summary>
+
+右键点击标题栏可以换便签底色。想标出重点，选中文字，再点工具栏里高亮笔旁的箭头，挑一种颜色。
 
 <p align="center">
-  <a href="https://github.com/huangko555/Bitty-Note/releases/latest"><img src="https://img.shields.io/badge/下载-最新版本-ff6942" alt="下载最新版 Bitty-Note"></a>
-  <img src="https://img.shields.io/badge/平台-Windows_x64-111111" alt="平台：Windows x64">
-  <img src="https://img.shields.io/badge/存储-本地_Markdown-2f81f7" alt="存储格式：本地 Markdown">
-  <a href="./skills/bitty-note"><img src="https://img.shields.io/badge/Agent-Bitty_Note_Skill-e6b94a" alt="Bitty Note Skill"></a>
+  <img src="./assets/readme/appearance.png" width="704" alt="从左到右依次是文字高亮的四色选项、编辑器样式面板和深色模式下的便签。">
 </p>
 
-# Bitty-Note
+点底部工具栏最右侧的「编辑器样式」，可以调整字体、字号、标题和列表颜色，或隐藏标题分隔线。要切换深浅主题、中英文界面或紧凑列表，请打开主页的「设置」。
 
-Bitty-Note 是一款轻量的 Windows 桌面便签。它把常用的记录和待办留在手边，同时把内容保存在你自己的电脑上。
+</details>
 
-## 本地 Markdown 文件
-
-在 Bitty-Note 里，每条便签都是保存目录中的一个 `.md` 文件。没有账号，也没有只有软件自己才能读懂的内容数据库。你可以直接打开这些文件，把它们交给其他编辑器，或者像普通文档一样备份和迁移。
-
-新用户的便签默认放在系统“文档”目录下的 `Bitty-Note` 文件夹中；如果你更换保存位置，现有便签和归档也会一起迁移。归档本身同样很简单——文件只是被移到了 `Archive` 子目录。
-
-## 用 Agent 管理便签
-
-仓库中新增了 [Bitty Note Skill](./skills/bitty-note)。它告诉 Agent 去哪里找到 Bitty-Note 的文件，以及怎样正确处理便签、清单和待办。安装以后，你可以让 Agent 帮你记下一件事、补充一份清单、查找过去的记录，或整理尚未完成的任务。
-
-这个 Skill 不会在应用里增加聊天窗口，也不会把便签搬到另一套数据库。Bitty-Note 仍然负责日常的阅读和编辑，Agent 则通过 Skill 操作同一组 Markdown 文件。
-
-从 1.14 版开始，更新 Skill 后还可以直接说「打开工作待办」或「把上周便签换成本周的」。切换会先保存修改，保留窗口位置、大小和置顶状态。遇到保存冲突会停下来，等你处理。只记一件事时，桌面上的窗口保持不变。
-
-开发者可查看[窗口命令和返回结果](./docs/window-commands.md)。
-
-## 它们怎样一起工作
+## 标记日期和切换便签
 
 <p align="center">
-  <img src="./assets/readme/human-agent-workflow.svg" width="100%" alt="人通过 Bitty-Note、Agent 通过 Bitty Note Skill 使用同一个本地保存目录">
+  <img src="./assets/readme/editing.png" width="704" alt="从左到右依次是深色模式下的任务日期、工具栏打开的日历，以及标题栏菜单里的「另存为新便签」和「快速打开」。">
 </p>
 
-对人来说，入口是 Bitty-Note；对 Agent 来说，入口是 `$bitty-note`。两边最终读写的是同一个保存目录，所以不需要额外同步，也不必在两套数据之间来回转换。
+- **标记日期**　点工具栏的日历，或输入 `@YYYY-MM-DD`。橙色实心时钟标出「今天」，逾期的日期变红，勾选后变灰。日期只在便签里提示，不弹窗。
+- **切换或并排看**　点标题栏左侧的 **···**，在「快速打开」里点便签名，沿用当前窗口的位置、大小和置顶状态。把鼠标移到名称上，点右侧箭头就能另开窗口。
+- **复用清单**　选「另存为新便签」，保留原件并切到新便签。只想留一份副本，右键点击主页卡片，选「创建副本」。
 
-## 把 Skill 装到 Agent
+## 让 AI 帮你记一笔
 
-1. 打开 Bitty-Note 的“设置”，找到 **Skill**。
-2. 点击“获取 Skill”，复制弹窗中的内容。
-3. 把提示词发给支持 Skills、并且能够访问本机文件的 Agent。
-4. 按 Agent 的提示完成安装；如有需要，重新加载 Skill 或开启一个新会话。
+和 AI 商量好周末的行程后，右键点击「周末出游」的标题栏，选「复制文件路径」。把路径和这句话一起发给能读写本机文件的助手。
 
-安装完成后，可以这样使用：
+> 把刚才定好的集合时间和地点补到这张便签里，保留原来的行李清单。
 
-```text
-$bitty-note 记一下，最新的修复版要在周四前上线
-$bitty-note 审查一下 PR，把价值最高的五项加入待办
-$bitty-note 帮我整理我之前的记录
-```
+你在小记里编辑，助手直接读写同一份 Markdown 文件。助手或其他编辑器保存后，便签会在空闲时自动刷新，不打断输入。富文本模式下，改动的文字会短暂高亮。
 
-## 日常使用
+想让助手记住你的习惯，或从不同项目里找到便签，打开主页「设置」，在「用 AI 管理便签」一栏点「设置」。
 
-- 支持标题、粗体、斜体、删除线、有序列表、无序列表、任务列表和四色文字高亮。
-- 支持列表混合嵌套，以及内容行和标题章节的拖动排序。
-- 支持便签置顶、复制、重命名和归档；移至系统回收站前会再次确认，归档记录可以还原。
-- 支持在独立窗口中打开便签。
-- 支持窗口置顶、开机自启动，并记住窗口位置和大小。
-- 支持调整编辑器字体、字号、标题分隔线以及标题和列表标记的颜色。
-- 支持自动保存、简体中文与 English 界面，以及应用内更新。
+<p align="center">
+  <img src="./assets/readme/assistant.png" width="704" alt="左侧是「用 AI 管理便签」设置，中间是 AGENTS.md 里的便签约定，右侧是主页紧凑列表中的机器人标记。">
+</p>
 
-## 下载与安装
+<details>
+<summary><strong>让助手按你的习惯整理便签</strong></summary>
 
-前往 [Releases](https://github.com/huangko555/Bitty-Note/releases/latest)，可以选择安装版或便携版：
+点「编辑 AGENTS.md」，写下你希望助手遵循的约定。已有文件不会被覆盖。以后可以在主页和「快速打开」里通过机器人图标找到它。
 
-- `BittyNote-…-win-Setup.exe`：正常安装，并支持应用内更新。
-- `BittyNote-win-Portable.zip`：解压后直接运行；请保留压缩包内的文件结构，不要只移动 `.exe`。
+点「打开目录」找到便签文件夹。确认目录内容可信后，在支持 `AGENTS.md` 的助手里把它作为项目打开。助手可以直接读取约定，无需安装 Skill。
 
-目前发布包面向 **Windows x64**。第一次打开后，点击首页右下角的 `+`，就可以新建一条便签。
+</details>
 
-## 关于数据和隐私
+<details>
+<summary><strong>用 Codex 或其他助手查找记录、更新待办</strong></summary>
 
-Bitty-Note 本身不要求登录，也不维护云端内容副本。你选择把 Skill 安装到第三方 Agent 时，该 Agent 能访问哪些文件、是否会将内容发送到外部服务，取决于它自身的权限和隐私政策。安装前，请先确认 Skill 的内容以及 Agent 获得的访问范围。
+点「为 Codex 安装」，新开对话就能使用 [Bitty Note Skill](./skills/bitty-note)。已有安装会保留。要更新或使用其他支持 Skill 的助手，选「其他助手或更新」，复制提示词发给助手，按提示完成安装。
 
-## 协议与项目文档
+> $bitty-note 帮我找一下，上次去海边时记下的那家旧书店叫什么？
 
-Bitty-Note 自有源代码采用 [MIT License](./LICENSE) 发布。
+> $bitty-note 把上周没做完的事补到本周待办，跳过重复项。把上周的便签窗口切到本周。
 
-- [版本更新记录](./CHANGELOG.md)
-- [隐私政策](./PRIVACY.md)
-- [代码签名政策](./CODE_SIGNING_POLICY.md)
-- [第三方版权与许可说明](./THIRD_PARTY_NOTICES.md)
+Skill 会找到便签目录，先读已有的 `AGENTS.md` 约定。只记事情时，桌面窗口保持原样。切换便签前会先保存修改，遇到冲突会暂停切换。
+
+</details>
+
+小记不会上传便签。第三方助手能读取哪些文件、是否会把内容发给服务商，取决于它的权限和隐私政策。
+
+## 文件存在哪里？
+
+便签默认保存在 Windows「文档」下的 `Bitty-Note` 文件夹里。每张便签都是一个 `.md` 文件，文件名就是标题。
+
+想直接修改原文件，右键点击主页卡片，选「用编辑器打开」。要查看整个文件夹，在「设置」里找到「Markdown 保存路径」，点「打开」。
+
+- **归档**　暂时用不上的便签可以归档，文件会移到 `Archive` 子文件夹，随时能从归档页还原。移至回收站前会再次确认。
+- **迁移**　在「设置 → 迁移便签…」里选择新文件夹，确认后会一起迁移便签和归档。
+- **备份与同步**　想保留修改历史，可以用 Git 管理便签目录。想在多台电脑上使用，可以把便签迁到同步盘的本地文件夹。记得备份 `Archive`，并检查共享权限。
+
+小记不内置同步功能。使用 Git 时，请自行提交、推送并处理冲突。换电脑前先等同步完成，避免同时编辑同一张便签。
+
+## 更多资料
+
+[Markdown 格式](./docs/markdown-format.md) · [窗口命令](./docs/window-commands.md) · [隐私政策](./PRIVACY.md) · [代码签名](./CODE_SIGNING_POLICY.md) · [第三方许可](./THIRD_PARTY_NOTICES.md) · [MIT 许可](./LICENSE)
+
+[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.15.0/BittyNote-1.15.0-win-Setup.exe
+[portable]: https://github.com/huangko555/Bitty-Note/releases/latest/download/BittyNote-win-Portable.zip

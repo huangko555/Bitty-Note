@@ -361,15 +361,58 @@ function reportCurrentUpdateReadiness(): void {
   );
 }
 
-async function checkExternalChange(): Promise<void> {
+function interactionInProgress(): boolean {
+  return app.inert || composing || closing || actions.busy || Boolean(document.querySelector(
+    ".modal-backdrop, .title-rename-input, .note-window-menu, .date-picker:not([hidden]), .editor-settings-popover.visible",
+  ));
+}
+
+function backgroundRefreshPaused(): boolean {
+  return interactionInProgress() || document.hidden || noteSession.dirty ||
+    (document.hasFocus() && Boolean(document.activeElement?.closest(".editor-host")));
+}
+
+function visibleLines(): Map<HTMLElement, string> {
+  const lines = new Map<HTMLElement, string>();
+  for (const row of document.querySelectorAll<HTMLElement>(".ProseMirror :is(p,h1,h2,h3,h4,h5,h6)")) {
+    const checkbox = row.closest("li")?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    lines.set(row, (checkbox ? String(checkbox.checked) : "") + row.textContent);
+  }
+  return lines;
+}
+
+function highlightChanges(previous: Map<HTMLElement, string>): void {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const counts = new Map<string, number>();
+  for (const line of previous.values()) counts.set(line, (counts.get(line) ?? 0) + 1);
+  for (const [row, line] of visibleLines()) {
+    const remaining = counts.get(line) ?? 0;
+    if (remaining) counts.set(line, remaining - 1);
+    else if (line) row.animate?.(
+      [{ backgroundColor: "rgba(240, 184, 56, .32)" }, { backgroundColor: "transparent" }],
+      { duration: 2400, easing: "ease-in" },
+    );
+  }
+}
+
+async function checkExternalChange(background = false): Promise<void> {
   if (app.inert || !noteSession.note) return;
+  if (background ? backgroundRefreshPaused() : interactionInProgress()) return;
+  const { revision } = noteSession.note;
   try {
-    const disk = await noteSession.refresh((name) => api.openNote(name));
-    if (disk && !app.inert) {
+    const disk = await noteSession.refresh((name) =>
+      background ? api.changedNote(name, revision) : api.openNote(name));
+    if (disk && !(background ? backgroundRefreshPaused() : interactionInProgress())) {
+      const previous = visibleLines();
       await showNote({ ...disk, reading_position: readingPosition() }, false);
-      showToast(t("externalReloaded"));
+      highlightChanges(previous);
+      if (!background) showToast(t("externalReloaded"));
     }
   } catch (error) {
+    if (background) {
+      console.warn("Background note refresh failed", error);
+      return;
+    }
     if (!error || typeof error !== "object" || !("name" in error) || error.name !== "NoteNotFoundError") {
       showError(error);
       return;
@@ -495,6 +538,10 @@ async function start(): Promise<void> {
   }
   startupStage = "frontend";
   await api.windowReady?.(noteSession.note?.name ?? null);
+  if (openedInitialNote) {
+    const timer = window.setInterval(() => void checkExternalChange(true), 1200);
+    window.addEventListener("pagehide", () => window.clearInterval(timer), { once: true });
+  }
   // The native WebView is hidden until windowReady reveals it. An earlier
   // focus request is discarded by WebView2 during the first activation.
   if (openedInitialNote && bootstrap.focus_editor) {

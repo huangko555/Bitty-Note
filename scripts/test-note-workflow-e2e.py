@@ -83,6 +83,14 @@ def main():
                 return pressed == str(enabled).lower() and is_window_topmost(window) == enabled
 
             wait_for(lambda: pin_matches(True), "pin reflected in both the title bar and the native window")
+            initial_bytes = original.read_bytes()
+            original.write_bytes(initial_bytes.replace(b"Read @", b"Updated @"))
+            wait_for(lambda: window.evaluate_js('document.querySelector(".ProseMirror").textContent.includes("Updated")'),
+                     "external edit without focusing the note")
+            original.write_bytes(initial_bytes)
+            wait_for(lambda: window.evaluate_js('document.querySelector(".ProseMirror").textContent.includes("Read")'),
+                     "second external edit")
+            assert pin_matches(True)
             click(window, '.date-chip[datetime="2028-02-29"]')
             click(window, '.date-picker [data-day="2028-02-28"]')
             # Deliberately use Save as before waiting for the autosave debounce.
@@ -159,8 +167,9 @@ def main():
             click(window, "#note-menu-button")
             assert window.evaluate_js("""Array.from(
                 document.querySelectorAll(".note-window-menu-actions > button"),
-                button => button.dataset.action).join(",")""") == "rename,save-as,close-note"
-            click(window, '[data-action="close-note"]')
+                button => button.dataset.action).join(",")""") == "rename,save-as,copy-path"
+            click(window, "#note-menu-button")
+            click(window, "#window-close-button")
             wait_for(lambda: note.session_id not in coordinator._sessions, "note closed")
             assert original.read_bytes() == data and (notes / "Other.md").is_file()
             assert not (store.path.parent / "history.sqlite3").exists()
@@ -200,10 +209,10 @@ def main():
             wait_for(lambda: title_is(quick.window, "Renamed.md"), "quick title rename")
             assert session("Renamed.md") is quick and (notes / "Renamed.md").exists()
             assert not next(iter(new_files)).exists()
-            menu_action(quick.window, "close-note")
+            click(quick.window, "#window-close-button")
             wait_for(lambda: quick.session_id not in coordinator._sessions, "close quick note")
             assert files_before | {notes / "Renamed.md"} == set(notes.glob("*.md"))
-            print("PASS quick create, focus, inline rename and close through the note menu", flush=True)
+            print("PASS quick create, focus, inline rename and title-bar close", flush=True)
             click(home, '[data-action="settings"]')
             wait_for(lambda: home.evaluate_js('document.querySelector("#language-select")?.value') == "en",
                      "saved language loaded")
@@ -223,6 +232,15 @@ def main():
                 assert json.loads(store.path.read_text(encoding="utf-8"))["language"] == preference
                 assert title_is(other.window, original.name) and original.read_bytes() == data
             print("PASS language preference saved and applied to open notes without altering files", flush=True)
+            click(home, '[data-action="agent-setup"]')
+            assert not (notes / "AGENTS.md").exists()
+            click(home, '[data-action="agent-instructions"]')
+            instructions = wait_for(lambda: session("AGENTS.md"), "open user-owned instructions")
+            assert (notes / "AGENTS.md").read_text(encoding="utf-8").startswith("# ")
+            click(instructions.window, "#window-close-button")
+            wait_for(lambda: instructions.session_id not in coordinator._sessions, "instructions closed")
+            click(home, ".agent-panel .modal-actions button")
+            print("PASS optional instructions created and opened inside the isolated notes folder", flush=True)
             # An external writer and a local edit disagree. No window command
             # may discard either version or dismiss the editor's conflict UI.
             original.write_bytes(b"# Edited externally\n")

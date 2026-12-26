@@ -283,6 +283,19 @@ class NotesRepository:
         with self._lock:
             return self._open_path(self._note_path(name))
 
+    def ensure_agent_instructions(self, template: bytes) -> str:
+        with self._lock:
+            target = self._note_path("AGENTS.md")
+            if target.exists():
+                return self._open_path(target).name
+            if target.name.casefold() in self._existing_names(self.root):
+                raise UserVisibleError(message("Check the open AGENTS.md first.", "请先检查已打开的 AGENTS.md。"))
+            return self._create_exact(target, template).name
+
+    def file_stamp(self, name: str) -> tuple[int, int, int]:
+        stat = self._note_path(name).stat()
+        return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
     def save_note(
         self,
         name: str,

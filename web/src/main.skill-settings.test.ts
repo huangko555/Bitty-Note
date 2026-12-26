@@ -73,6 +73,9 @@ describe("Skill settings", () => {
   it("shows and copies the GitHub installation prompt", async () => {
     const api = {
       bootstrap: vi.fn().mockResolvedValue(bootstrap),
+      openAgentInstructions: vi.fn().mockResolvedValue(undefined),
+      installAgentSkill: vi.fn().mockResolvedValue("installed"),
+      openDirectory: vi.fn().mockResolvedValue(undefined),
       getAlwaysOnTop: vi.fn().mockResolvedValue(false),
       checkUpdate: vi.fn().mockResolvedValue(bootstrap.update_state),
     } as unknown as DesktopApi;
@@ -82,10 +85,19 @@ describe("Skill settings", () => {
     await vi.waitFor(() => expect(document.querySelector('[data-action="settings"]')).not.toBeNull());
     document.querySelector<HTMLButtonElement>('[data-action="settings"]')!.click();
 
-    const skillButton = document.querySelector<HTMLButtonElement>('[data-action="skill-prompt"]')!;
-    expect(document.querySelector("#skill-setting-title")?.textContent).toBe("将 Bitty Note 接入你的 AI Agent");
-    expect(skillButton.textContent).toBe("获取 Skill");
-    skillButton.click();
+    expect(document.querySelector("#skill-setting-title")?.textContent).toBe("用 AI 管理便签");
+    const click = (name: string) => document.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!.click();
+    click("agent-setup");
+    expect(api.installAgentSkill).not.toHaveBeenCalled();
+    click("agent-instructions");
+    expect(api.openAgentInstructions).toHaveBeenCalledOnce();
+    click("agent-folder");
+    expect(api.openDirectory).toHaveBeenCalledWith("C:\\Notes");
+    click("agent-install");
+    await vi.waitFor(() => expect(document.querySelector("[data-agent-status]")?.textContent).toContain("已安装"));
+    expect(api.installAgentSkill).toHaveBeenCalledOnce();
+    expect(writeText).not.toHaveBeenCalled();
+    click("skill-prompt");
 
     expect(document.querySelector(".modal-panel > h2")).toBeNull();
     expect(document.querySelector(".skill-prompt-instructions")?.textContent).toBe(

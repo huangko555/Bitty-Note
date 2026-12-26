@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated December 12, 2026
+Last updated December 26, 2026
 
 Bitty Note is a local-first desktop application. It does not require an account and does not include analytics, advertising, telemetry, or crash-reporting services.
 
@@ -9,6 +9,8 @@ Bitty Note is a local-first desktop application. It does not require an account 
 - Each note is a Markdown file in your chosen folder. Archiving moves it into the `Archive` subfolder. You can import files from the legacy `归档` folder in the archive view.
 - Preferences include the folder path, language, editor and startup settings, update status, note names, window positions, pinned notes and reading positions. They are stored under `%LOCALAPPDATA%\DesktopNotes` in `config.json` and a recovery copy (`config.json.bak`). If the configuration becomes unreadable, a damaged copy may be retained for recovery.
 - On first launch you can choose whether the app starts with Windows. You can change your choice later in Settings.
+
+If you choose to set up an assistant, Bitty Note can create `AGENTS.md` in the notes folder or install the included Skill under your user profile in `.agents/skills/bitty-note`. These actions run locally.
 
 Bitty Note does not upload your notes or preferences. A folder synced by another service is subject to that service's settings. If you choose to give a third-party agent access to your files, its permissions and privacy practices apply.
 
@@ -28,7 +30,7 @@ Material changes to this policy will be recorded in this file. Questions may be 
 
 # 隐私政策
 
-最后更新于 2026 年 12 月 12 日
+最后更新于 2026 年 12 月 26 日
 
 小记（Bitty Note）是一款本地优先的桌面应用，不要求登录账户，也不包含数据分析、广告、遥测或崩溃上报服务。
 
@@ -37,6 +39,8 @@ Material changes to this policy will be recorded in this file. Questions may be 
 - 每张便签都是用户所选文件夹中的 Markdown 文件。归档时，文件移入 `Archive` 子文件夹。旧版 `归档` 文件夹里的便签可从归档页手动导入。
 - 保存位置、语言、编辑偏好、启动和更新设置、便签名称、窗口位置、置顶顺序和阅读位置等信息写入 `%LOCALAPPDATA%\DesktopNotes` 下的 `config.json` 及恢复副本 `config.json.bak`。配置文件损坏时，可能会另存损坏的文件以备恢复。
 - 首次启动时可以选择是否随 Windows 启动，之后也可在设置中更改。
+
+仅当你主动选择时，小记才会在便签目录创建 `AGENTS.md`，或将随附的 Skill 安装到当前用户目录下的 `.agents/skills/bitty-note`。两项操作都在本机完成。
 
 小记不会上传便签或应用偏好。如果保存目录由其他服务同步，同步行为由该服务的设置决定。你主动允许第三方 Agent 访问文件时，其操作受所授权限及其隐私政策约束。
 

@@ -35,6 +35,39 @@ export function createSettings({
     });
   }
 
+  function showAgentSetup(): void {
+    const content = document.createElement("div");
+    content.className = "agent-setup";
+    content.innerHTML = `
+      <h3>${t("agentFolder")}</h3>
+      <p>${t("agentHint")}</p>
+      <div><button class="button" data-action="agent-instructions">${t("agentInstructions")}</button>
+      <button class="button" data-action="agent-folder">${t("agentDirectory")}</button></div>
+      <h3>${t("agentGlobal")}</h3>
+      <p data-agent-status role="status">${t("agentDetail")}</p>
+      <button class="button" data-action="agent-install">${t("agentInstall")}</button>
+      <button class="button" data-action="skill-prompt" title="${t("getSkillPrompt")}">${t("agentOther")}</button>`;
+    const bind = (name: string, action: () => Promise<void>) => {
+      const button = content.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try { await action(); }
+        catch (error) { showError(error); }
+        finally { button.disabled = false; }
+      });
+    };
+    bind("agent-folder", () => api.openDirectory(config.save_dir));
+    bind("agent-instructions", () => api.openAgentInstructions());
+    bind("agent-install", async () => {
+      const result = await api.installAgentSkill();
+      content.querySelector("[data-agent-status]")!.textContent =
+        t(result === "installed" ? "agentReady" : "agentExisting");
+      content.querySelector('[data-action="agent-install"]')!.remove();
+    });
+    content.querySelector('[data-action="skill-prompt"]')!.addEventListener("click", showSkillInstallPrompt);
+    modal({ title: t("skill"), className: "agent-panel", message: content, actions: [{ label: t("acknowledge"), run: () => {} }] });
+  }
+
   function skillInstallPrompt(): string {
     return t("skillInstallPrompt", { url: BITTY_NOTE_SKILL_URL });
   }
@@ -246,7 +279,7 @@ export function createSettings({
       </section>
       <section class="setting-card skill-setting-card" aria-labelledby="skill-setting-title">
         <h2 id="skill-setting-title">${t("skill")}</h2>
-        <button class="button" data-action="skill-prompt">${t("getSkillPrompt")}</button>
+        <button class="button" data-action="agent-setup">${t("agentSetup")}</button>
       </section>
       <button class="setting-card tips-row" data-action="tips">${t("tips")}${icon("chevronDown")}</button>
       <section class="setting-card preferences">
@@ -364,7 +397,7 @@ export function createSettings({
         showError(error);
       }
     });
-    main.querySelector('[data-action="skill-prompt"]')?.addEventListener("click", showSkillInstallPrompt);
+    main.querySelector('[data-action="agent-setup"]')?.addEventListener("click", showAgentSetup);
     main.querySelector('[data-action="open-directory"]')?.addEventListener("click", async () => {
       try {
         await api.openDirectory(config.save_dir);
