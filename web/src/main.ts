@@ -151,7 +151,7 @@ async function showNote(note: OpenedNote, showToolbarOnOpen = true): Promise<voi
       controls.updateToolbar();
       selectionVisibility.selectionChanged(reveal);
     },
-    onInsertBlankLine: () => selectionVisibility.show(),
+    onShowToolbar: selectionVisibility.show,
   });
   noteEditor = created.controller;
   editor = noteEditor;

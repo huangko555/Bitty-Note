@@ -3,6 +3,7 @@ import { EditorView } from "prosemirror-view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { foldingPlugin } from "./folding";
+import { selectRowText } from "./drag/transforms";
 import { serializeMarkdown } from "./markdown";
 import { noteSchema } from "./schema";
 
@@ -38,6 +39,31 @@ describe("folding", () => {
     expect(host.querySelector(".fold-toggle-count")?.textContent).toBe("1");
     expect(host.querySelector("p")?.classList.contains("is-folded-content")).toBe(true);
     expect(serializeMarkdown(view.state.doc)).toContain("# <!-- bitty-folded --> 标题");
+  });
+
+  it("highlights the count only when the selection includes hidden content without editing the note", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const heading = noteSchema.nodes.heading.create({ collapsed: true }, noteSchema.text("标题"));
+    const body = noteSchema.nodes.paragraph.create(null, noteSchema.text("正文"));
+    const doc = noteSchema.nodes.doc.create(null, [
+      heading, body,
+      noteSchema.nodes.heading.create({ collapsed: true }, noteSchema.text("下一节")),
+      noteSchema.nodes.paragraph.create(null, noteSchema.text("其他")),
+    ]);
+    view = new EditorView(host, {
+      state: EditorState.create({ doc, plugins: [foldingPlugin()] }),
+    });
+    const selection = selectRowText(view.state, 0);
+    expect(selection.docChanged).toBe(false);
+    view.dispatch(selection);
+    expect(view.state.doc).toBe(doc);
+    expect(view.state.selection.from).toBe(1);
+    expect(view.state.selection.to).toBe(heading.nodeSize + body.nodeSize - 1);
+    expect(host.querySelectorAll(".fold-selected .fold-toggle-count")).toHaveLength(1);
+    expect(host.querySelectorAll(".is-folded-content")).toHaveLength(2);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, 1, heading.nodeSize - 1)));
+    expect(host.querySelector(".fold-selected")).toBeNull();
   });
 
   it("folds only the descendants of a list item", () => {

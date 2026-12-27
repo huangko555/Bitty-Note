@@ -690,6 +690,18 @@ export function selectedDragRows(state: EditorState, grabbedPosition: number): n
   return canonicalDragRows(doc, candidates);
 }
 
+function rowBlockEnd(doc: ProseMirrorNode, position: number, node: ProseMirrorNode): number {
+  if (node.type !== noteSchema.nodes.heading) return position + node.nodeSize;
+  return topLevelNodePosition(doc, headingSectionEndIndex(doc, doc.resolve(position).index()));
+}
+
+export function selectRowText(state: EditorState, position: number): Transaction {
+  const { doc, tr } = state;
+  const end = rowBlockEnd(doc, position, doc.nodeAt(position)!);
+  // Keep the active end visible at the handle, even when the other end is folded.
+  return closeHistory(tr).setSelection(TextSelection.between(doc.resolve(end), doc.resolve(position)));
+}
+
 function canonicalDragRows(doc: ProseMirrorNode, positions: readonly number[]): number[] {
   const result: number[] = [];
   let coveredTo = -1;
@@ -698,9 +710,7 @@ function canonicalDragRows(doc: ProseMirrorNode, positions: readonly number[]): 
     const node = doc.nodeAt(position);
     const path = node && findNodePath(doc, node);
     if (!node || !path || !isDraggableRowAtPath(doc, path)) continue;
-    coveredTo = node.type === noteSchema.nodes.heading
-      ? topLevelNodePosition(doc, headingSectionEndIndex(doc, path[0]!))
-      : position + node.nodeSize;
+    coveredTo = rowBlockEnd(doc, position, node);
     result.push(position);
   }
   return result;

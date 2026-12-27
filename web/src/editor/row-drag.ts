@@ -8,7 +8,7 @@ import {
   type RowDropSide, type DraggedSourceRange, deleteRows, findNodePath,
   draggedRowCount, pathStartsWith, listItemAncestorPaths,
   pathIsWithinDraggedBlock, moveRows, nodeAtPath, headingOwnerIndex, nodePositionAtPath,
-  dragRanges, selectedDragRows, topLevelNodePosition,
+  dragRanges, selectedDragRows, selectRowText, topLevelNodePosition,
 } from "./drag/transforms";
 import {
   type RowDescriptor, draggedBlockVerticalRect, rowPositionAt, firstVisibleChildRow,
@@ -33,6 +33,7 @@ import { noteSchema } from "./schema";
 import { t } from "../i18n";
 
 type DocumentEndAnchorEdge = "top" | "bottom";
+const DRAG_THRESHOLD = 4;
 const DELETE_TARGET_GAP = 180;
 const DELETE_MIN_RIGHT_TRAVEL = 180;
 const DELETE_TARGET_VIEWPORT_MARGIN = 8;
@@ -99,6 +100,7 @@ class RowDragHandleView {
   constructor(
     private readonly view: EditorView,
     private readonly setDraggedSource: (ranges: DraggedSourceRange[]) => void,
+    private readonly onSelect?: () => void,
   ) {
     this.host = view.dom.parentElement!;
     this.handle = document.createElement("button");
@@ -287,7 +289,7 @@ class RowDragHandleView {
   };
 
   private readonly onDragStart = (event: PointerEvent): void => {
-    if (event.button !== 0 || !this.hovered) return;
+    if (event.button !== 0 || !this.hovered || this.source) return;
     event.preventDefault();
     event.stopPropagation();
     this.source = this.hovered;
@@ -300,12 +302,8 @@ class RowDragHandleView {
     this.pointerY = event.clientY;
     this.moved = false;
     this.restoreEditorFocus = this.view.hasFocus();
-    this.showDraggedSource();
     this.positionHighlight(this.source);
     this.highlight.classList.add("visible");
-    this.showPreview(this.source, event.clientX, event.clientY);
-    this.prepareDeleteTarget();
-    this.handle.classList.add("is-dragging");
     try {
       this.handle.setPointerCapture(event.pointerId);
     } catch {
@@ -319,17 +317,23 @@ class RowDragHandleView {
     window.addEventListener("resize", this.onWindowResize);
   };
 
+  private withinClickDistance(event: PointerEvent): boolean {
+    return Math.hypot(event.clientX - this.startX, event.clientY - this.startY) < DRAG_THRESHOLD;
+  }
+
   private readonly onDragMove = (event: PointerEvent): void => {
-    if (!this.source) return;
+    if (!this.source || event.pointerId !== this.activePointerId) return;
+    if (!this.moved) {
+      if (this.withinClickDistance(event)) return;
+      this.moved = true;
+      this.showDraggedSource();
+      this.showPreview(this.source, this.startX, this.startY);
+      this.prepareDeleteTarget();
+      this.handle.classList.add("is-dragging");
+    }
     this.pointerX = event.clientX;
     this.pointerY = event.clientY;
     this.positionPreview(event.clientX, event.clientY);
-    if (
-      !this.moved
-      && Math.hypot(event.clientX - this.startX, event.clientY - this.startY) >= 4
-    ) {
-      this.moved = true;
-    }
     this.updateDeleteTarget(event.clientX, event.clientY);
     if (this.deleteTarget.classList.contains("is-armed")) {
       this.positionDropTarget(null, "after");
@@ -463,9 +467,9 @@ class RowDragHandleView {
   };
 
   private readonly onDragEnd = (event: PointerEvent): void => {
+    if (!this.source || event.pointerId !== this.activePointerId) return;
     const sourcePositions = this.sourcePositions;
-    const sourcePosition = this.source?.position;
-    const sourceNode = this.source?.node ?? null;
+    const { position: sourcePosition, node: sourceNode } = this.source;
     const endTarget = this.endTarget;
     const targetRow = endTarget?.terminalRow ?? this.target;
     const targetPosition = targetRow?.position;
@@ -474,19 +478,21 @@ class RowDragHandleView {
     const pointerY = event.clientY;
     const restoreEditorFocus = this.restoreEditorFocus;
     this.updateDeleteTarget(pointerX, pointerY);
-    const shouldDelete = sourcePosition !== undefined
-      && this.moved
-      && this.deleteTarget.classList.contains("is-armed");
+    const shouldSelect = !this.moved && this.withinClickDistance(event);
+    const shouldDelete = this.moved && this.deleteTarget.classList.contains("is-armed");
     const hasMoveTarget = targetPosition !== undefined || endTarget !== null;
-    const shouldMove = sourcePosition !== undefined
-      && hasMoveTarget
-      && this.moved
-      && !shouldDelete;
+    const shouldMove = hasMoveTarget && this.moved && !shouldDelete;
 
     // End pointer capture before changing the editor DOM. WebView otherwise may
     // reconcile the old native caret after ProseMirror has rendered the move.
     this.finishDrag(event.pointerId);
-    if (shouldDelete) {
+    if (shouldSelect) {
+      preserveViewportDuring(this.host, () => {
+        this.view.dispatch(selectRowText(this.view.state, sourcePosition));
+        this.view.focus();
+        this.onSelect?.();
+      });
+    } else if (shouldDelete) {
       preserveViewportDuring(this.host, () => {
         deleteRows(this.view.state, this.view.dispatch, sourcePositions);
       });
@@ -516,7 +522,7 @@ class RowDragHandleView {
           targetPosition!,
           side,
         ));
-      if (moved && sourceNode) {
+      if (moved) {
         revealDocumentRect(
           this.host,
           () => this.droppedBlockRect(sourceNode),
@@ -543,7 +549,7 @@ class RowDragHandleView {
   };
 
   private readonly onDragCancel = (event: PointerEvent): void => {
-    this.finishDrag(event.pointerId);
+    if (event.pointerId === this.activePointerId) this.finishDrag(event.pointerId);
   };
 
   private readonly onLostPointerCapture = (): void => {
@@ -601,7 +607,7 @@ class RowDragHandleView {
       this.deleteTargetBounds = null;
       this.preview.classList.remove("visible");
       this.highlight.classList.remove("visible");
-      this.setDraggedSource([]);
+      if (this.moved) this.setDraggedSource([]);
       this.hide();
       this.finishing = false;
     }
@@ -653,11 +659,6 @@ class RowDragHandleView {
       const sourcePath = findNodePath(this.view.state.doc, this.view.state.doc.nodeAt(position)!);
       return total + (sourcePath ? draggedRowCount(this.view.state.doc, sourcePath) : 1);
     }, 0) || (path ? draggedRowCount(this.view.state.doc, path) : 1);
-    const hidden = dragRanges(this.view.state.doc, this.sourcePositions).some(({ from, to }) => {
-      let collapsed = false;
-      this.view.state.doc.nodesBetween(from, to, (node) => { if (node.attrs.collapsed) collapsed = true; });
-      return collapsed;
-    });
     this.deleteHintText.textContent = count > 1 ? t("releaseToDeleteItems", { count }) : t("releaseToDelete");
     const additionalCount = Math.max(0, count - 1);
     const headerNode = row.node.type === noteSchema.nodes.list_item
@@ -675,7 +676,6 @@ class RowDragHandleView {
     } else {
       this.previewMeta.textContent = "";
     }
-    if (hidden) this.previewMeta.textContent += `\n${t("dragIncludesHidden")}`;
     this.preview.classList.add("visible");
     this.truncatePreviewText(text);
     this.positionPreview(clientX, clientY);
@@ -1163,7 +1163,7 @@ class RowDragHandleView {
   }
 }
 
-export function rowDragPlugin(): Plugin {
+export function rowDragPlugin(onSelect?: () => void): Plugin {
   let draggedSource: DraggedSourceRange[] = [];
   let draggedDocument: ProseMirrorNode | null = null;
   return new Plugin({
@@ -1183,6 +1183,6 @@ export function rowDragPlugin(): Plugin {
       draggedSource = ranges;
       draggedDocument = view.state.doc;
       view.updateState(view.state);
-    }),
+    }, onSelect),
   });
 }

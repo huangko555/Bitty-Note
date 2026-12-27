@@ -22,7 +22,7 @@ import {
   liftListItem,
   sinkListItem,
 } from "prosemirror-schema-list";
-import { EditorState, Selection, TextSelection, type Transaction } from "prosemirror-state";
+import { AllSelection, EditorState, Selection, TextSelection, type Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 
 import { recoverClickedTextblockSelection } from "./click-selection";
@@ -30,7 +30,7 @@ import { createDateViews } from "./date-view";
 import { isDate } from "./calendar";
 import { listNormalizationPlugin } from "./list-normalization";
 import { foldingPlugin } from "./folding";
-import { parseMarkdown, parseSupportedFragment, serializeMarkdown } from "./markdown";
+import { parseMarkdown, parseSupportedFragment, serializeClipboardMarkdown, serializeMarkdown } from "./markdown";
 import { rowDragPlugin } from "./row-drag";
 import { rowInsertPlugin } from "./row-insert";
 import { noteSchema } from "./schema";
@@ -118,7 +118,7 @@ interface EditorCallbacks {
   onDocumentChange?: (serialize: () => string) => void;
   onFocusChange: (focused: boolean) => void;
   onSelectionChange: (reveal: boolean) => void;
-  onInsertBlankLine?: () => void;
+  onShowToolbar?: () => void;
 }
 
 function literalTextSlice(text: string): Slice {
@@ -154,6 +154,7 @@ class RichEditor implements EditorController {
   private readonly dateViews = createDateViews();
 
   constructor(private readonly host: HTMLElement, doc: ProseMirrorNode, private readonly callbacks: EditorCallbacks) {
+    let composingAcrossRows: { original: EditorState; range: TextSelection } | null = null;
     this.view = new EditorView(host, {
       attributes: { spellcheck: "false" },
       scrollMargin: { top: 8, right: 0, bottom: 8, left: 0 },
@@ -167,8 +168,8 @@ class RichEditor implements EditorController {
           foldingPlugin(),
           history(),
           historyViewportIntentPlugin(),
-          rowDragPlugin(),
-          rowInsertPlugin(callbacks.onInsertBlankLine),
+          rowDragPlugin(callbacks.onShowToolbar),
+          rowInsertPlugin(callbacks.onShowToolbar),
           keymap({
             "Mod-z": undoNoScroll,
             "Mod-y": redoNoScroll,
@@ -199,7 +200,11 @@ class RichEditor implements EditorController {
       dispatchTransaction: (transaction) => {
         const next = this.view.state.apply(transaction);
         this.view.updateState(next);
+        // Preedit text is temporary. Never let it reach autosave or replace an
+        // unrelated edit made while the input method was active.
+        if (composingAcrossRows && transaction.getMeta("composition") !== undefined) return;
         if (transaction.docChanged) {
+          composingAcrossRows = null;
           const doc = next.doc;
           if (this.callbacks.onDocumentChange) this.callbacks.onDocumentChange(() => serializeMarkdown(doc));
           else this.callbacks.onChange(serializeMarkdown(doc));
@@ -216,6 +221,35 @@ class RichEditor implements EditorController {
         }
       },
       handleDOMEvents: {
+        compositionstart: (view) => {
+          // Chromium can restart composition without an intervening end event
+          // when a select-all range starts before a task checkbox.
+          const original = composingAcrossRows?.original ?? view.state;
+          const { selection, tr } = original;
+          const range = selection instanceof AllSelection
+            ? TextSelection.between(selection.$from, selection.$to)
+            : selection;
+          if (!(range instanceof TextSelection) || range.$from.sameParent(range.$to)) return false;
+          // Let the IME compose in one stable text block. Deleting the selected
+          // rows up front can remove the first list item or restart composition.
+          composingAcrossRows = { original, range };
+          tr.setSelection(TextSelection.create(tr.doc, range.from, range.$from.end()));
+          view.updateState(original.apply(tr));
+          return false;
+        },
+        compositionend: (view, event) => {
+          if (!composingAcrossRows) return false;
+          const { original, range } = composingAcrossRows;
+          composingAcrossRows = null;
+          // Discard the temporary composition history. Esc restores the original
+          // selection, and a commit replaces the full range in one undo step.
+          view.updateState(original);
+          if (event.data) {
+            const tr = closeHistory(original.tr).setSelection(range);
+            view.dispatch(tr.insertText(event.data).scrollIntoView());
+          }
+          return false;
+        },
         click: (view, event) => {
           recoverClickedTextblockSelection(view, event.target);
           return false;
@@ -282,17 +316,22 @@ class RichEditor implements EditorController {
       },
       clipboardTextSerializer: (slice) => {
         try {
-          // ProseMirror includes open list/paragraph ancestors in text selections.
-          // A copied date must not bring the surrounding task onto the clipboard.
+          // Open ancestors can contain only the selected sublist, with no parent
+          // text. Keep its own list markers without emitting empty parent items.
           let content = slice.content;
+          let markdownContent = content;
           for (let depth = Math.min(slice.openStart, slice.openEnd); depth > 0 && content.childCount === 1; depth--) {
             content = content.firstChild!.content;
+            const type = content.firstChild?.type;
+            if (type === noteSchema.nodes.bullet_list || type === noteSchema.nodes.ordered_list) {
+              markdownContent = content;
+            }
           }
           if (content.childCount === 1 && content.firstChild?.type === noteSchema.nodes.date) {
             const paragraph = noteSchema.nodes.paragraph.create(null, content);
             return serializeMarkdown(noteSchema.nodes.doc.create(null, paragraph)).replace(/\n$/, "");
           }
-          return serializeMarkdown(noteSchema.nodes.doc.create(null, slice.content));
+          return serializeClipboardMarkdown(noteSchema.nodes.doc.create(null, markdownContent));
         } catch {
           return slice.content.textBetween(0, slice.content.size, "\n");
         }

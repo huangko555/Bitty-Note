@@ -551,6 +551,10 @@ export function serializeMarkdown(doc: ProseMirrorNode): string {
   return markdown && !markdown.endsWith("\n") ? `${markdown}\n` : markdown;
 }
 
+export function serializeClipboardMarkdown(doc: ProseMirrorNode): string {
+  return serializeMarkdown(doc).replace(FOLDED_MARKER_PATTERN, "$1");
+}
+
 function parseRichMarkdown(source: string): MarkdownParseResult {
   const protectedSource = protectComments(normalizeNewlines(source));
   // The rich schema has no code blocks. Keep examples in source mode instead

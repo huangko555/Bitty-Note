@@ -155,6 +155,132 @@ function transferSelection(page, action = "copy") {
   }, action);
 }
 
+async function selectByRowHandle(browser) {
+  const section = "# 想法\n\n- 父项\n    - 子项\n        - 孙项\n- 同级\n";
+  const page = await openFixture(browser, {
+    content: "普通段落\n\n" + section + "\n# 下一节\n\n末尾\n",
+  });
+  const select = async (row, expected) => {
+    await row.hover();
+    await page.locator(".block-drag-handle").click();
+    await nextPaint(page);
+    assert.ok(await page.locator(".ProseMirror").evaluate(el => el === document.activeElement));
+    assert.ok(await page.isVisible(".format-toolbar.visible"));
+    assert.equal(await transferSelection(page), expected);
+  };
+  await select(page.locator(".ProseMirror > p").first(), "普通段落\n");
+  const items = page.locator(".ProseMirror li p");
+  const toggles = page.locator("li .fold-toggle");
+  const badgeColors = (row) => row.locator(".fold-toggle-count").evaluate(el => {
+    const style = getComputedStyle(el);
+    return [style.color, style.backgroundColor];
+  });
+  const checkBadge = async (row, originalColors) => {
+    const badge = row.locator(".fold-toggle-count");
+    assert.ok(await badge.isVisible());
+    assert.deepEqual(await badgeColors(row), originalColors);
+    assert.ok(await badge.evaluate(el => getComputedStyle(el.closest(".fold-toggle"), "::before").backgroundColor
+      === getComputedStyle(el.closest("h1, p"), "::selection").backgroundColor));
+  };
+  await toggles.nth(1).click();
+  await toggles.first().click();
+  const parentColors = await badgeColors(items.first());
+  await select(items.first(), "- 父项\n    - 子项\n        - 孙项\n");
+  assert.equal(await page.locator("li .fold-toggle.is-collapsed").count(), 2);
+  await checkBadge(items.first(), parentColors);
+  assert.ok(await items.nth(1).isHidden());
+  await toggles.first().click();
+  const childColors = await badgeColors(items.nth(1));
+  await select(items.nth(1), "- 子项\n    - 孙项\n");
+  await checkBadge(items.nth(1), childColors);
+  assert.ok(await items.nth(2).isHidden());
+  await toggles.first().click();
+  await page.locator("h1 .fold-toggle").first().click();
+  const heading = page.locator(".ProseMirror h1").first();
+  const headingColors = await badgeColors(heading);
+  await select(heading, section);
+  await checkBadge(heading, headingColors);
+  assert.ok(await items.first().isHidden());
+  assert.equal(await page.locator(".fold-toggle.is-collapsed").count(), 3);
+  await page.keyboard.press("Backspace");
+  assert.equal(await items.count(), 0);
+  assert.ok(await page.getByText("下一节", { exact: true }).isVisible());
+  await page.keyboard.press("Control+z");
+  assert.equal(await page.locator(".fold-toggle.is-collapsed").count(), 3);
+  assert.equal(await transferSelection(page), section);
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForFunction(() => document.getSelection()?.isCollapsed
+    && !document.querySelector(".fold-selected"));
+  assert.equal(await page.locator(".fold-selected").count(), 0);
+  assert.ok(await items.first().isHidden());
+  await finish(page);
+  console.log("Folded row selection, count highlight, nested Markdown copy and undo OK");
+}
+
+async function replaceSelectionWithPinyin(browser) {
+  async function typePinyin(page, first, expected) {
+    const session = await page.context().newCDPSession(page);
+    for (const text of ["x", "xi", "xin"]) {
+      await session.send("Input.imeSetComposition", {
+        text, selectionStart: text.length, selectionEnd: text.length,
+      });
+      await nextPaint(page);
+      assert.equal(await first.evaluate(el => el.lastChild.textContent), text);
+    }
+    await session.send("Input.insertText", { text: "新" });
+    await page.waitForFunction(() => window.fixture.notes[0].content.includes("新"));
+    assert.equal(await page.evaluate(() => window.fixture.notes[0].content), expected);
+    await page.keyboard.press("Control+z");
+    await nextPaint(page);
+  }
+  const cases = [
+    ["- [ ] 父项\n    - 子项\n- [ ] 末尾\n", "- [ ] 新\n- [ ] 末尾\n", "li p"],
+    ["- 父项\n    - 子项\n- 末尾\n", "- 新\n- 末尾\n", "li p"],
+    ["# 计划\n\n正文\n\n- 子项\n\n# 下节\n\n末尾\n", "# 新\n\n# 下节\n\n末尾\n", "h1"],
+  ];
+  for (const [content, expected, selector] of cases) {
+    for (const folded of [true, false]) {
+      const page = await openFixture(browser, { content });
+      const editor = page.locator(".ProseMirror");
+      const first = editor.locator(selector).first();
+      if (folded) {
+        await editor.locator(".fold-toggle").first().click();
+        await first.hover();
+        await page.locator(".block-drag-handle").click();
+      } else {
+        const point = (el, end) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.lastChild);
+          const r = range.getBoundingClientRect();
+          return [end ? r.right - 1 : r.left + 1, r.top + r.height / 2];
+        };
+        const last = editor.getByText("子项", { exact: true });
+        await page.mouse.move(...await last.evaluate(point, true));
+        await page.mouse.down();
+        await page.mouse.move(...await first.evaluate(point, false), { steps: 20 });
+        await page.mouse.up();
+      }
+      await nextPaint(page);
+      const copied = await transferSelection(page);
+      assert.ok(copied.includes("子项") && !copied.includes("末尾"));
+      await typePinyin(page, first, expected);
+      assert.equal(await transferSelection(page), copied);
+      assert.equal(await editor.locator(".fold-toggle.is-collapsed").count(), Number(folded));
+      await finish(page);
+    }
+  }
+  const page = await openFixture(browser, { content: cases[0][0] });
+  const first = page.locator(".ProseMirror li p").first();
+  await first.click();
+  await page.keyboard.press("Control+a");
+  await nextPaint(page);
+  assert.equal(await transferSelection(page), cases[0][0]);
+  await typePinyin(page, first, "- [ ] 新\n");
+  assert.equal(await transferSelection(page), cases[0][0]);
+  await finish(page);
+  console.log("Pinyin replacement and single undo for folded rows, mouse ranges and select all OK");
+}
+
 function dateAppearance(nodes) {
   return nodes.map(node => {
     const { color, backgroundColor, outline, borderRadius } = getComputedStyle(node);
@@ -677,6 +803,8 @@ async function workflow(browser) {
   const browser = await launch();
   try {
     await noteTitleControls(browser);
+    await selectByRowHandle(browser);
+    await replaceSelectionWithPinyin(browser);
     await dragSelectDates(browser);
     await foldedDateCaret(browser);
     await inlineDateInput(browser);

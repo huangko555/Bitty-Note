@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.16.0 — 2026-12-27
+
+### English
+
+- Click the handle to the left of a paragraph to select its text. For a list item, the selection includes its children. For a heading, it covers the whole section. Drag the handle as usual to move the selection.
+- Folded content stays folded when selected. The count gets the same selection background as the text. Copying includes the hidden text and leaves out internal fold markers.
+- Drag previews now show the additional row or item count without a separate note about folded content.
+- Fixed a Pinyin input issue that could join the next list item to the replacement text or leave an extra letter when typing over multiple rows. One undo restores the original text and folds.
+
+### 简体中文
+
+- 单击段落左侧的手柄即可选中文字。单击列表项的手柄会连同子项一起选中，单击标题的手柄会选中整节。拖动手柄仍可移动内容。
+- 选中折叠内容时保持收起，计数标记和文字使用相同的选中底色。复制时会带上折叠的文字，自动略去内部折叠标记。
+- 拖动预览保留额外的行数或项数，去掉了「含折叠内容」的说明。
+- 修复用拼音替换多行文字时可能误合并下一项或多出一个字母的问题。撤销一次即可恢复原文和折叠状态。
+
 ## v1.15.0 — 2026-12-26
 
 ### English

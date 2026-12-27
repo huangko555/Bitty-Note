@@ -1,10 +1,52 @@
-import { TextSelection } from "prosemirror-state";
+import { AllSelection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { describe, expect, it, vi } from "vitest";
 
 import { createEditor } from "./editor";
 
 describe("native input and deletion", () => {
+  it.each(["commit", "cancel", "select all"])("keeps cross-row IME preedit out of autosave: %s", (mode) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const onChange = vi.fn();
+    const original = "前段\n\n后缀\n";
+    const { controller } = createEditor(host, original, {
+      onChange, onFocusChange: () => {}, onSelectionChange: () => {},
+    });
+    const view = (controller as unknown as { view: EditorView }).view;
+    view.setProps({ handleScrollToSelection: () => true });
+    try {
+      const { doc } = view.state;
+      const selection = mode === "select all" ? new AllSelection(doc) : TextSelection.create(doc, 2, 6);
+      view.dispatch(view.state.tr.setSelection(selection));
+      view.focus();
+      view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      const text = view.dom.querySelector("p")!.firstChild as Text;
+      text.data = mode === "select all" ? "xin" : "前xin";
+      document.getSelection()!.collapse(text, text.length);
+      const observer = (view as unknown as { domObserver: { flush(): void } }).domObserver;
+      observer.flush();
+      expect(view.state.doc.textContent).toContain("xin");
+      expect(onChange).not.toHaveBeenCalled();
+      view.dom.dispatchEvent(new CompositionEvent("compositionend", {
+        bubbles: true, data: mode === "cancel" ? "" : "新",
+      }));
+      if (mode === "cancel") {
+        expect(onChange).not.toHaveBeenCalled();
+      } else {
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith(mode === "select all" ? "新\n" : "前新缀\n");
+        expect(controller.undo()).toBe(true);
+      }
+      expect(controller.getMarkdown()).toBe(original);
+      expect(view.state.selection.eq(selection)).toBe(true);
+      expect(controller.undo()).toBe(false);
+    } finally {
+      controller.destroy();
+      host.remove();
+    }
+  });
+
   it("keeps digit input and deletion after opening an empty note first", () => {
     const host = document.createElement("div");
     document.body.append(host);

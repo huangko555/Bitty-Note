@@ -99,5 +99,5 @@ Skill 会找到便签目录，先读已有的 `AGENTS.md` 约定。只记事情�
 
 [Markdown 格式](./docs/markdown-format.md) · [窗口命令](./docs/window-commands.md) · [隐私政策](./PRIVACY.md) · [代码签名](./CODE_SIGNING_POLICY.md) · [第三方许可](./THIRD_PARTY_NOTICES.md) · [MIT 许可](./LICENSE)
 
-[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.15.0/BittyNote-1.15.0-win-Setup.exe
+[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.16.0/BittyNote-1.16.0-win-Setup.exe
 [portable]: https://github.com/huangko555/Bitty-Note/releases/latest/download/BittyNote-win-Portable.zip

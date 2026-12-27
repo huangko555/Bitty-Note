@@ -61,7 +61,7 @@ describe("row drag handle", () => {
     vi.restoreAllMocks();
   });
 
-  it.each(["move", "delete", "escape", "change"])("handles a selected group: %s", (action) => {
+  it.each(["click", "move", "delete", "escape", "change"])("handles a selected group: %s", (action) => {
     const host = document.createElement("div");
     document.body.append(host);
     const doc = noteSchema.nodes.doc.create(null, ["A", "B", "C"].map(text =>
@@ -84,6 +84,17 @@ describe("row drag handle", () => {
     const preview = host.querySelector<HTMLElement>(".block-drag-preview")!;
     vi.spyOn(preview, "getBoundingClientRect").mockReturnValue(rect(26, 37, 100, 36));
     handle.dispatchEvent(dragPointerEvent("pointerdown", 55, 1, 30));
+    window.dispatchEvent(dragPointerEvent("pointermove", 55, 1, 33));
+    expect(preview.classList.contains("visible")).toBe(false);
+    expect(view.dom.querySelectorAll(".is-row-drag-source")).toHaveLength(0);
+    if (action === "click") {
+      window.dispatchEvent(dragPointerEvent("pointerup", 55, 1, 33));
+      expect(view.state.doc).toBe(doc);
+      expect(view.hasFocus()).toBe(true);
+      expect(view.state.selection.eq(TextSelection.create(doc, 5, 4))).toBe(true);
+      return;
+    }
+    window.dispatchEvent(dragPointerEvent("pointermove", 55, 1, 34));
     expect(view.dom.querySelectorAll(".is-row-drag-source")).toHaveLength(2);
     expect(preview.querySelector(".block-drag-preview-meta")?.textContent).toBe("Move 2 items");
     expect(host.querySelector(".block-drag-delete-hint-text")?.textContent).toBe("Release to delete 2 items");
@@ -144,12 +155,9 @@ describe("row drag handle", () => {
       setPointerCapture: { value: vi.fn() },
       hasPointerCapture: { value: vi.fn(() => false) },
     });
-    handle.dispatchEvent(new MouseEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      clientX: 100,
-      clientY: 50,
-    }));
+    handle.dispatchEvent(dragPointerEvent("pointerdown", 46, 1));
+    expect(preview.classList.contains("visible")).toBe(false);
+    window.dispatchEvent(dragPointerEvent("pointermove", 50, 1));
     expect(highlight.classList.contains("visible")).toBe(true);
     expect(preview.classList.contains("visible")).toBe(true);
     expect(preview.firstElementChild?.classList.contains("block-drag-preview-handle")).toBe(true);
@@ -162,7 +170,8 @@ describe("row drag handle", () => {
     window.dispatchEvent(dragPointerEvent("pointermove", 55, 1));
     expect(paragraph.classList.contains("is-row-drag-source")).toBe(true);
     expect(getComputedStyle(paragraph).opacity).toBe("0.5");
-    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+    window.dispatchEvent(dragPointerEvent("pointerup", 46, 1));
+    expect(view.state.selection.empty).toBe(true);
     expect(paragraph.classList.contains("is-row-drag-source")).toBe(false);
     expect(getComputedStyle(paragraph).opacity).toBe("1");
     expect(highlight.classList.contains("visible")).toBe(false);
@@ -238,6 +247,7 @@ describe("row drag handle", () => {
 
     enableDragHandle(handle);
     handle.dispatchEvent(dragPointerEvent("pointerdown", 30, 2));
+    window.dispatchEvent(dragPointerEvent("pointermove", 34, 2));
     expect(headings[0]!.classList.contains("is-row-drag-source")).toBe(true);
     expect(paragraph.classList.contains("is-row-drag-source")).toBe(true);
     expect(getComputedStyle(headings[0]!).opacity).toBe("0.5");
@@ -391,7 +401,7 @@ describe("row drag handle", () => {
     expect(host.querySelector(".block-drag-handle")?.classList.contains("visible")).toBe(true);
   });
 
-  it("does not include the folded row count in the drag preview text", () => {
+  it("shows only the heading and additional row count when dragging a folded section", () => {
     const host = document.createElement("div");
     document.body.append(host);
     const doc = noteSchema.nodes.doc.create(null, [
@@ -423,15 +433,14 @@ describe("row drag handle", () => {
       hasPointerCapture: { value: vi.fn(() => false) },
     });
 
-    handle.dispatchEvent(new MouseEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      clientX: 100,
-      clientY: 30,
-    }));
+    handle.dispatchEvent(dragPointerEvent("pointerdown", 30, 1));
+    window.dispatchEvent(dragPointerEvent("pointermove", 34, 1));
 
     expect(host.querySelector(".block-drag-preview-text")?.textContent).toBe("章节");
-    expect(host.querySelector(".block-drag-preview-meta")?.textContent).toBe("+4 rows\n(includes hidden content)");
+    expect(host.querySelector(".block-drag-preview-meta")?.textContent).toBe("+4 rows");
+    window.dispatchEvent(dragPointerEvent("pointercancel", 34, 1));
+    expect(view.state.doc.firstChild?.attrs.collapsed).toBe(true);
+    expect(view.state.selection.empty).toBe(true);
   });
 
   it("highlights a list item and its indented children as one block", () => {
@@ -1226,6 +1235,7 @@ describe("row drag handle", () => {
       const event = new MouseEvent("pointerdown", { bubbles: true, button: 0 });
       Object.defineProperty(event, "pointerId", { value: pointerId });
       handle.dispatchEvent(event);
+      window.dispatchEvent(dragPointerEvent("pointermove", 30, pointerId));
     };
     startDrag(7);
     expect(handle.classList.contains("is-dragging")).toBe(true);

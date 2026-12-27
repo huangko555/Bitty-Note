@@ -217,7 +217,22 @@ export function foldingPlugin(): Plugin {
       },
     },
     props: {
-      decorations: (state) => foldingKey.getState(state) ?? null,
+      decorations(state) {
+        const folds = foldingKey.getState(state);
+        const { doc, selection } = state;
+        if (!folds || folds === DecorationSet.empty || selection.empty) return folds;
+        const selected: Decoration[] = [];
+        doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+          if (!node.attrs.collapsed) return;
+          const hiddenFrom = node.type === noteSchema.nodes.heading
+            ? pos + node.nodeSize
+            : pos + 1 + node.firstChild!.nodeSize;
+          if (selection.from < hiddenFrom && selection.to > hiddenFrom) {
+            selected.push(Decoration.node(pos, pos + node.nodeSize, { class: "fold-selected" }));
+          }
+        });
+        return folds.add(doc, selected);
+      },
     },
     appendTransaction: (transactions, _oldState, newState) => {
       if (!transactions.some(changesBlocks)) return null;

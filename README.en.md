@@ -99,5 +99,5 @@ Bitty Note has no built-in sync. With Git, you handle commits, pushes and confli
 
 [Markdown format](./docs/markdown-format.md) · [Window commands](./docs/window-commands.md) · [Privacy](./PRIVACY.md) · [Code signing](./CODE_SIGNING_POLICY.md) · [Third-party notices](./THIRD_PARTY_NOTICES.md) · [MIT license](./LICENSE)
 
-[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.15.0/BittyNote-1.15.0-win-Setup.exe
+[setup]: https://github.com/huangko555/Bitty-Note/releases/download/v1.16.0/BittyNote-1.16.0-win-Setup.exe
 [portable]: https://github.com/huangko555/Bitty-Note/releases/latest/download/BittyNote-win-Portable.zip

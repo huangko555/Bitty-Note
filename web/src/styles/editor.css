@@ -387,6 +387,12 @@ h1.has-fold-toggle, .has-fold-toggle > p:first-child, .has-fold-toggle > .task-c
   text-align: center;
 }
 
+.ProseMirror .fold-selected .fold-toggle.is-collapsed::before {
+  inset: 2px 0;
+  border-radius: 0;
+  background: var(--editor-selection-bg);
+}
+
 .is-folded-content {
   display: none !important;
 }
